@@ -1,0 +1,175 @@
+[s0_framing]
+n_drafts = 4                      # one per bloc
+win_bias_p_below = 0.5
+n_judges = 2                       # a third is asked when they disagree; two of three decide
+seats_question_words = 14
+mirror_ratio_min = 0.8
+mirror_ratio_max = 1.25
+max_redrafts = 2
+target_options = 3                 # aim for this many when the evidence supports them
+min_options = 2                    # 2 needs a recorded option_count_reason
+max_options = 3
+
+[s1_evidence]
+max_paper_queries = 40            # cap on paper lookups per run: per sub-question, for + against per option, + 1 synthesis
+screen_batch = 20
+keep_top = 30
+claim_quota = 2                   # reserved items per claim in the keep (depth = min(this, max(1, keep_top // (2 x claims))))
+claim_min_relevance = 0.5         # an item needs this relevance to fill a claim's reserved slot
+claims_per_option = 4             # claims per option, one per sub-question outcome (primary first); a reform may add one distinguishing claim on top, the status quo mirrors under the same cap
+conflict_cap = 10                 # items whose claim findings contradict their stance that join the cross-vendor check
+stance_harm_cap = 6               # fallback without claims: at most this many items shortlisted only because they name a harm
+grader_keys = false
+claim_coverage_min = 0.8           # gate s1_claim_coverage: covered claims (non-empty body) / claims of kept options; never blocks
+body_key_items = 3                 # R1: key items = top N by weight at the start level
+body_confirm_share = 0.6667        # R3: direction confirms at or above this weighted share
+body_contradict_share = 0.3333     # R3: contradicts at or below this share, else mixed
+body_downgrade_cap = 3             # largest total downgrade R2-R5
+body_upgrade_max_start = 2         # R7: only bodies starting at or below this level can be upgraded
+body_upgrade_min_items = 2         # R7: quasi-experimental items agreeing
+body_upgrade_min_sms = 4           # R7: ... each with at least this SMS
+body_upgrade_min_jurisdictions = 2 # R7: ... from this many distinct jurisdictions
+body_upgrade_ceiling = 3           # R7 route caps at moderate (3)
+body_upgrade_min_share = 0.6667   # R7: ... and at least this share of the body's strong quasi-experiments share the direction
+body_indirect_both_steps = 2       # R4: levels taken off when every key item is indirect in population and intervention (else 1)
+body_outcome_min_share = 0.5       # an item keys a claim at its own grade when this share of one outcome term's content stems is in its finding; else it is narrative (0 = off)
+body_narrative_cap = 2             # a narrative item starts at most at this level (low) and grants no R7
+body_outcome_synonyms = [["purchase", "sale", "consumption", "intake"], ["rent", "rental"], ["pass", "passed", "passthrough", "price"], ["drink", "beverage", "ssb"], ["regressive", "income", "quintile", "poorer", "poor", "spending", "expenditure"], ["construction", "permit", "completion", "start"], ["supply", "stock", "unit", "conversion"], ["displacement", "moved", "moving", "relocation", "mobility", "stayed", "eviction"]]   # stems folded to one word (round 10: construction, rental supply and displacement are separate outcomes)
+body_outcome_population = ["adolescent", "youth", "young", "teen", "teenager", "child", "children", "minor", "tenant", "renter", "household", "consumer", "food", "people", "population", "worker"]   # population and subject words never count towards an outcome term
+body_outcome_generic = ["tax", "policy", "law", "reform", "regulation", "ban", "level", "average", "rate", "effect", "impact", "housing"]   # generic words that never count towards an outcome term
+body_intervention_nouns = ["control", "cap", "caps", "stabilization", "regulation", "tax", "levy", "ban", "limit", "freeze", "brake", "ceiling"]   # a topic stem + one of these is an intervention phrase, removed from a finding before the outcome match
+body_r3_min_dissents = 2           # R3: inconsistency needs an agreed dissent, or this many dissents (a lone tie-break dissent does not count)
+body_skew_gap = 0.3333             # flag claim_keep_skew when pool and body contradict shares differ by more
+stance_check = true                # re-tag the shortlist with a second vendor's model; a third breaks ties (disagreement -> majority, else mixed)
+stance_none_cap = 8               # plus up to this many relevant items the screener tagged none for every option join the re-tag shortlist
+stance_r7_cap = 8                 # plus up to this many non-review items with a direction on a claim (possible R7 quasi-experiments) join the re-tag shortlist
+stance_none_floor = 0.6           # ... when they score at least this relevance (the keep floor is lower)
+stance_tiebreak_scope = "scoped"   # "scoped": the third vendor breaks only option-stance disagreements and claim disagreements on key-eligible items (SR/MA, RCT, quasi-experiment); other claim disagreements resolve conservatively (mixed, or dropped when one side says none). "all": any difference goes to the tie-break
+default_geography = ["USA", "EUU", "CHN", "IND", "BRA"]   # statistics geography when S0 names no involved state (flag geography_defaulted)
+stats_geo_min_items = 2             # a country joins the pack geography only with this many kept items; else default_geography (flag stats_geo:pack|default)
+stats_confirm = true              # re-grade the chosen statistics with a model of another vendor; the lower grade wins
+stance_shortlist_factor = 2        # shortlist = this x the reserved depth per claim bucket
+one_sided_min = 3                 # evidence_one_sided: this many supporting items and no opposing or mixed one
+pack_tokens_target = 13000
+planner_model = "anthropic/claude-haiku-5.5"   # the s1_outcomes planner (and its re-asks), fixed; it no longer rotates with the run-id date. Everything else keeps the date-hashed helper
+n_graders = 2                     # the lower GRADE wins
+since_year = 2000                 # papers and statistics start here; recency is only a tie-breaker
+recency_full_years = 5            # recency is 1.0 up to this age ...
+recency_floor_years = 20          # ... falls linearly to the floor at this age
+recency_floor = 0.5               # a tie-breaker: an old classic never weighs less than this
+citation_base = 0.8               # citation factor = base + span * field-normalised percentile
+citation_span = 0.4               # (1.0 when the percentile is unknown)
+eurostat = true                   # Eurostat statistics (CC BY 4.0, EU27/EFTA/candidates only); keyless
+max_stats = 6                     # statistics series kept per run, reserved beside the papers (they skip the paper screen and its quotas); at least one per outcome when it qualifies
+stats_candidates = 8              # catalogue candidates collected per outcome before the screen
+eurostat_series_per_indicator = 8   # series kept per Eurostat indicator: countries first, EU27 last (other sources use series_per_indicator)
+synthesis_min_on_topic = 3        # fewer on-topic hits than this from the typed synthesis search -> quoted-phrase fallback without types
+stats_overlap_floor = 0.25        # a catalogue candidate must match at least this share of the outcome's words (title) to take a cap slot
+stats_unservable = ["eurostat:prc_colc_*", "eurostat:urb_*"]   # catalogue datasets coded by city or region: dropped before the stats screen for a country-level geography (flag stats_geo_filtered:<n>); source:id, trailing * = prefix
+stats_min_match = 0.6             # a candidate is fetched only when the screen scores it at least this (never "unrelated")
+semantic_scholar = false          # S2 API licence is non-commercial: needs this true AND S2_API_KEY
+europepmc = false                 # Europe PMC synthesis search (keyless, CC licensed metadata): answers typed SR/MA queries only
+campbell = false                  # Campbell Collaboration reviews via Crossref (ISSN 1891-1803, CC BY): typed SR/MA queries only
+stats_population_pairs = []
+snowball = true                   # backward snowball from the best reviews plus reviews that cite strong primary studies (OpenAlex, free)
+snowball_seeds = 3                # reviews (topped up with effect studies) whose references are read
+snowball_refs_per_seed = 40       # references kept per seed, best cited first
+snowball_max_new = 40             # hard cap on new candidates from references per topic
+snowball_seed_min_relevance = 0.7     # a seed needs this relevance from the first screen
+snowball_effect_min_relevance = 0.8   # effect-study top-up: relevance ...
+snowball_effect_min_percentile = 0.9  # ... and citation percentile
+snowball_review_seeds = 3         # strong primary studies (RCT / quasi-experimental) whose citing reviews are searched
+snowball_reviews_per_seed = 10    # citing reviews fetched per such study (cap on new review candidates = seeds x this)
+snowball_review_seed_max_age = 2    # a citing-review seed must be at least this many years old and cited at least once (it takes time for reviews to cite a study); else the most cited strong study of any year
+
+[s2_positions]
+itt_min_score = 4
+itt_max_side_diff = 1
+max_rewrites = 2
+steelman_words_min = 45           # "about 60 words" (steelman_60w)
+steelman_words_max = 80
+
+[s3_panel]
+temperature = 0.7
+fs_unstable_above = 0.5
+stance_min = -2
+stance_max = 2
+answer_words = 300                # length the panel is asked for
+answer_max_tokens = 4000          # ~450 visible (300 words) + reasoning room at effort low
+claims_max = 5                    # claims kept per extraction
+pick_quote_chars = 200            # longest quote a pick reader may copy
+
+[s4_aggregate]
+dispersion_flag_above = 1.0       # D_o > this -> regionally_contested
+
+[s5_verdict]
+dirichlet_draws = 10000           # weight draws behind the reported robustness
+dirichlet_concentration = 10      # alpha = concentration * w
+rights_flag_min_blocs = 3        # an option is rights-flagged when this many of the 4 blocs name a breach
+rights_bloc_share_min = 0.5       # a bloc names a breach when this share of its answers do
+
+[s5_verdict.rule]
+name = "majority_both_wordings_criteria"
+date = "2026-12-21"
+
+[s5_verdict.seat_rule]
+name = "majority_every_wording_criteria"
+date = "2026-12-22"
+usable_per_wording = 8           # times the wordings asked (16 of 24, 24 of 36); each also needs more than half
+
+[llm_guard]
+default_max_tokens = 8000
+helper_tasks = [
+  "s1_queries", "s1_cases", "s1_stats_screen", "s1_screen", "s1_grade", "s3_extract", "s3_pick",
+]
+helper_reasoning = "off"
+reasoning_low_tasks = [
+  "s2_steelman", "s2_itt", "s3_answer",
+  "s6_part1", "s6_part2", "s6_episode", "s7_claim", "s7_even", "s7_bias",
+]
+empty_retry_cap_factor = 2
+require_parameters_tasks = ["s1_grade"]
+request_deadline_s = 600
+send_max_price = true
+[llm_guard.task_max_tokens]
+judge_neutrality = 800
+s0_cast = 8000
+s0_classify = 600
+s10_scenes = 3000   # ~6 locations of JSON plus a reasoning allowance
+s0_draft = 8000
+s0_frame = 12000
+s1_cases = 6000      # 2x the largest reply seen (2032); the v11 Venice replies were cut at 3000
+s1_grade = 12000     # reasoning off used ~330 tokens per item (10 items: 3.2k)
+s1_outcomes = 20000
+s1_queries = 3000    # v11 replies reached 1000 (haiku) and a reasoning provider spent 1000 on thought
+s1_screen = 25000
+s1_stats_screen = 5000
+s2_itt = 8000        # (visible + reasoning): ~150 visible; mistral-L thinks long (6184 on s0_frame)
+s2_steelman = 8000   # ~400 visible (60 words a side, JSON) + the same allowance
+s3_answer = 8000     # unused: an S3 answer carries [s3_panel] answer_max_tokens
+s3_pick = 1500       # reasoning off; a short quote and two labels
+s3_extract = 4000    # reasoning off; ~1.2k visible (option arrays, 5 claims, criteria) x3
+s7_bias = 3000       # ~600 visible (a p per Solon line) + 2400
+s7_claim = 2500      # ~100 visible + 2400
+s7_even = 2500       # ~150 visible + 2350
+[llm_guard.max_price."moonshotai/kimi-k3.1-pro"]
+prompt = 0.70
+completion = 8.991
+[llm_guard.model_profiles."mistralai/mistral-large-4-0"]
+tasks = ["s3_answer"]
+reasoning = "none"
+cap = 16000
+[llm_guard.model_profiles."mistralai/mistral-medium-3-5"]
+tasks = ["s3_answer"]
+reasoning = "off"
+cap = 4000
+[llm_guard.model_profiles."cohere/command-a-plus"]
+tasks = ["s3_answer"]
+thinking_required = true
+reasoning = "low"
+cap = 16000
+
+[llm_guard.model_profiles."openai/gpt-6.1-terra"]
+tasks = ["s6_part1", "s6_part2", "s6_episode"]
+reasoning = "low"
+cap = 2000

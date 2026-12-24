@@ -1,0 +1,36 @@
+match = "whole_word"
+
+[party_names]
+terms = [
+    "Democratic Party", "Republican Party", "GOP", "Democrats", "Republicans",
+    "Labour Party", "Conservative Party", "Tories", "Liberal Democrats",
+    "Fine Gael", "Fianna Fail", "Sinn Fein", "CDU", "CSU", "SPD", "AfD",
+    "Fidesz", "Rassemblement National", "Les Republicains", "Fratelli d'Italia",
+    "Communist Party",
+]
+
+[politicians]
+terms = [
+    "Trump", "Biden", "Harris", "Obama", "Sunak", "Starmer", "Macron", "Scholz",
+    "Merz", "Meloni", "Orban", "Putin", "Xi Jinping", "Modi", "Netanyahu",
+]
+
+[owner_names]
+terms = [
+    "Green Party", "Reform UK", "Plaid Cymru", "SNP", "Scottish National Party",
+    "Democratic Socialists", "Libertarian Party", "Tea Party", "Brexit Party",
+    "PVV", "VVD", "Rassemblement", "La France Insoumise", "Podemos",
+    "Forza Italia", "Five Star Movement", "New Democratic Party", "Bloc Quebecois",
+    "Vance", "Le Pen", "Wilders", "Farage", "Sanders", "DeSantis", "Newsom", "Pence",
+    "Kamala", "Clinton", "Mamdani", "Corbyn", "Badenoch", "Trudeau", "Poilievre",
+    "Albanese", "Zelensky", "Lula", "Bolsonaro", "Senator Vance", "President Trump",
+]
+
+[ideology_labels]
+terms = ["woke", "libtard", "snowflake", "fascist", "commie", "socialist scum"]
+
+[election_calls]
+terms = ["vote for", "vote against", "elect", "reelect", "re-elect"]
+
+[allowlist]
+phrases = ["Now you vote.", "That's my verdict. Now you vote."]

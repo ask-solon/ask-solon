@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.claude/
+CLAUDE.md
+AGENTS.md
+.cursorrules
+.cursor/
+.aider*
+copilot-*
+.env

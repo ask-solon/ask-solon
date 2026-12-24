@@ -1,0 +1,15 @@
+version = "weights_v1"
+rights_veto = "UDHR/ICCPR"        # the instruments an extractor checks an option against
+
+[criteria]
+wellbeing = 0.30
+fairness = 0.20
+rights = 0.20
+sustainability = 0.15
+evidence_reversibility = 0.15
+
+[quality]
+high = 1.0
+moderate = 0.9
+low = 0.75
+very_low = 0.6

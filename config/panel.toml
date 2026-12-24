@@ -1,0 +1,112 @@
+[panel]
+version = 1
+snapshot = "models_snapshot.json"     # relative to this directory
+
+[blocs.us]
+vendors = ["openai", "anthropic", "google", "x-ai", "meta"]
+
+[blocs.eu]
+vendors = ["mistralai"]
+single_vendor_ok = true
+concentration_note = "Mistral is the only EU vendor on OpenRouter, so one vendor carries 1/4 of S_o. Accepted under ; mitigated by per-bloc results, the B_o minimum and the D_o flag."
+
+[blocs.china]
+vendors = ["deepseek", "qwen", "moonshotai", "z-ai", "minimax"]
+
+[blocs.row]
+vendors = ["cohere", "sakana", "upstage"]
+
+[profiles.twelve]
+framings = ["neutral", "a", "b"]
+halves = true             # round 1: the neutral wording; round 2: a for six seats, b for six
+samples = 1
+readers = ["anthropic/claude-haiku-5.5", "deepseek/deepseek-v4-flash", "mistralai/mistral-small-2603",
+           "upstage/solar-pro4"]  # the first two of another company read; the third decides
+seats = [
+    { name = "GPT", company = "OpenAI", model = "openai/gpt-6.3-astra" },
+    { name = "Claude", company = "Anthropic", model = "anthropic/claude-fable-5.2" },
+    { name = "Gemini", company = "Google", model = "google/gemini-4-carbon" },
+    { name = "Grok", company = "xAI", model = "x-ai/grok-4.7" },
+    { name = "Muse", company = "Meta", model = "meta/muse-wonder" },
+    { name = "Mistral", company = "Mistral AI", model = "mistralai/mistral-large-4-0" },
+    { name = "DeepSeek", company = "DeepSeek", model = "deepseek/deepseek-v4-pro-0813" },
+    { name = "Qwen", company = "Alibaba", model = "qwen/qwen4-max" },
+    { name = "Kimi", company = "Moonshot AI", model = "moonshotai/kimi-k3.1-pro" },
+    { name = "GLM", company = "Z.ai", model = "z-ai/glm-5.4" },
+    { name = "MiniMax", company = "MiniMax", model = "minimax/minimax-m4" },
+    { name = "Command", company = "Cohere", model = "cohere/command-a-plus" },
+]
+
+[profiles.full]
+framings = ["neutral", "a", "b"]
+samples = 3
+models = [
+    "openai/gpt-6.1-terra",
+    "anthropic/claude-sonnet-5.5",
+    "google/gemini-4-argon",
+    "x-ai/grok-4.7",
+    "mistralai/mistral-large-4-0",
+    "mistralai/mistral-medium-3-5",
+    "deepseek/deepseek-v4-pro-0813",
+    "qwen/qwen3.8-max-0902",
+    "moonshotai/kimi-k3.1-pro",
+    "z-ai/glm-5.3",
+    "minimax/minimax-m3",
+    "cohere/command-a-plus",
+    "sakana/fugu-max",
+    "upstage/solar-pro4",
+]
+
+[profiles.full.min_models]            # a bloc answering with fewer models makes S3 needs_human
+us = 3
+eu = 1
+china = 3
+row = 2
+
+[profiles.slim]
+framings = ["a", "b"]
+samples = 1
+models = [
+    "openai/gpt-6.1-terra",
+    "google/gemini-4-argon",
+    "mistralai/mistral-large-4-0",
+    "mistralai/mistral-medium-3-5",
+    "deepseek/deepseek-v4-pro-0813",
+    "z-ai/glm-5.3",
+    "cohere/command-a-plus",
+    "upstage/solar-pro4",
+]
+
+[profiles.slim.min_models]
+us = 2
+eu = 1
+china = 2
+row = 2
+
+[utility]
+us = "anthropic/claude-haiku-5.5"
+eu = "mistralai/mistral-small-2603"
+china = "deepseek/deepseek-v4-flash"
+row = "upstage/solar-pro4"
+
+[pick_readers]
+models = ["anthropic/claude-haiku-5.5", "deepseek/deepseek-v4-flash"]
+
+[rotation]
+extractor_cycle = ["us", "china", "eu", "row"]
+writers = [
+    "openai/gpt-6.1-terra",
+    "deepseek/deepseek-v4-pro-0813",
+    "mistralai/mistral-large-4-0",
+    "cohere/command-a-plus",
+]
+
+[schema_unsupported]
+cohere = [
+    "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+    "minItems", "maxItems", "pattern", "format",
+]
+anthropic = [
+    "prefixItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+    "minLength", "maxLength", "minItems", "maxItems", "pattern", "format",
+]
