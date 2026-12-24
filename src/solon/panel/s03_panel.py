@@ -4,8 +4,8 @@
    (temperature ``[s3_panel] temperature``, a seed per framing and sample). Every request carries
    the S1 pack text verbatim, so all answers rest on one ``pack_sha256``. The options (those of
    ``debate_view``: the ones S1 kept) are listed in S0 order rotated by model, wording and sample
-   (``order_shift``), so no option always sits first even with one sample. Each answer records the
-   order its model saw; the extraction and pick prompts keep S0 order.
+   (``order_shift``; with seats by ``seat_places``), so no option always sits first. Each answer
+   records the order its model saw; the extraction and pick prompts keep S0 order.
 2. **Extraction.** The answer of bloc X is read by the utility model of the next bloc in the
    rotation (``panel.extractor_model``), so the reader never shares the answerer's bloc. It
    records a stance and five criterion scores per option, the claims, the cited cases, and any
@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -197,6 +198,7 @@ class Settings:
     claims_max: int = 5
     pick_quote_chars: int = 200
     pick_quote_chars_min: int = 20
+    balanced_order: bool = False  # `seat_places`; runs recorded before 2026-12-24 have no key
 
     @classmethod
     def from_config(cls, c: Mapping[str, Any]) -> Settings:
@@ -267,6 +269,32 @@ def _unique(values: Iterable[str]) -> tuple[str, ...]:
 
 
 # --- the stage ----------------------------------------------------------------------------------
+
+
+def wording_groups(panel: Panel, seats: Sequence[str], topic_id: str) -> dict[str, Framing]:
+    """Who gets wording a and who b in round 2: in turn by seat order within each region, so six
+    and six. The topic decides who starts."""
+    order = list(Bloc)
+    by_region = sorted(seats, key=lambda m: order.index(Bloc(panel.bloc_of(m))))
+    start = topic_seed(f"{topic_id}:turn") % 2
+    return {m: (Framing.A, Framing.B)[(i + start) % 2] for i, m in enumerate(by_region)}
+
+
+def seat_places(groups: Mapping[str, Framing], topic_id: str, n_options: int) -> dict[str, int]:
+    """The place of each seat for ``order_shift``: its rank among the seats that share its wording,
+    from a start the topic draws. With six seats for a wording, two or three options then come first
+    equally often in every round under every wording, and as round 2 turns the list one place
+    further, no seat sees the same option first twice.
+
+    The place in the whole panel does not do that: wording and order both went in turn by seat, so
+    with two options every seat of one wording saw the same option first."""
+    start = topic_seed(f"{topic_id}:order") % n_options
+    taken: Counter[Framing] = Counter()
+    places: dict[str, int] = {}
+    for model, wording in groups.items():
+        places[model] = start + taken[wording]
+        taken[wording] += 1
+    return places
 
 
 class PanelStage(Stage):
@@ -419,13 +447,20 @@ class _PanelRun:
         }
         answers: list[Answer] = []
         slot = 0
-        turned = self._turned() if self.profile.halves else {}
-        for model_idx, model_id in enumerate(self.profile.models):
+        turned: dict[str, Framing] = {}
+        places = {m: i for i, m in enumerate(self.profile.models)}
+        if self.profile.halves:
+            turned = wording_groups(self.panel, self.profile.models, self.topic_id)
+            if self.cfg.balanced_order:
+                places = seat_places(turned, self.topic_id, len(self.option_ids))
+        for model_id in self.profile.models:
             bloc = Bloc(self.panel.bloc_of(model_id))
             asked = (Framing.NEUTRAL, turned[model_id]) if turned else self.framings
             for framing_idx, framing in enumerate(asked):
                 for sample in range(self.profile.samples):
-                    order = rotated(self.option_ids, order_shift(model_idx, framing_idx, sample))
+                    order = rotated(
+                        self.option_ids, order_shift(places[model_id], framing_idx, sample)
+                    )
                     prompt = template.render(
                         {
                             "question": self.questions[framing],
@@ -478,14 +513,6 @@ class _PanelRun:
         if not self.profile.halves:
             return framing
         return Framing.A if framing is Framing.NEUTRAL else Framing.B
-
-    def _turned(self) -> dict[str, Framing]:
-        """Who gets wording a and who b in round 2: in turn by seat order within each region, so
-        six and six. The topic decides who starts."""
-        order = list(Bloc)
-        seats = sorted(self.profile.models, key=lambda m: order.index(Bloc(self.panel.bloc_of(m))))
-        start = topic_seed(f"{self.topic_id}:turn") % 2
-        return {m: (Framing.A, Framing.B)[(i + start) % 2] for i, m in enumerate(seats)}
 
     def _given(self, request: LLMRequest, ref: Any) -> tuple[str, LLMRequest] | None:
         """The answer this run already has to exactly this question. It is never asked again: only

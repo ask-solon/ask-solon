@@ -23,7 +23,11 @@ For questions asked from 2026-12-24, Claude Haiku or a DeepSeek model writes the
 the question id, and a model of another company checks them; the search queries and the cases are
 written and checked the same way. So Claude Haiku always has at least 2 of the 14 roles in preparing the evidence, and at most 4. For a
 question from the news, Claude still searches the news and writes the facts, unless the sheet names
-another writer. `docs/methodology.md`, section 1, has the roles, the limits and when a question stops.
+another writer. From 2026-12-24 AIs of other companies can check those facts against the source
+pages before the question is posted (`scripts/news_check.py`); the announcement says whether that
+was done, and names them. A sheet without a check is announced as unchecked. A check cannot tell
+whether a source is right.
+`docs/methodology.md`, section 1, has the roles, the limits and when a question stops.
 
 In an asking every AI gets the same evidence and the same rule (only the order of
 the options, and in round 2 the wording, differ by design), and you can check that here.
@@ -66,12 +70,17 @@ examples were asked before we began this.
 **When was it posted?** A commit date alone proves nothing, because our own computer sets it. The
 time GitHub received the push is shown on the public activity page,
 https://github.com/ask-solon/ask-solon/activity. A question's folder may also get an `archive.txt`
-with the address of a copy at web.archive.org; `verify.py` checks only the form of that address.
+with the address of a copy at web.archive.org; `verify.py` checks only the form of that address. We
+will save each posted question there and put the address in that file.
 
 A question we announce and do not finish stays listed, and we add a note with the reason.
 `python verify.py` without a folder lists the announced questions that are not finished. We do not
-change published records or announcements, and correct them only by a new dated note. That is our
-promise, not a lock.
+change published records or announcements, and correct them only by a new dated note.
+
+Since 2026-12-24 a GitHub ruleset locks `main`: it cannot be rewritten or deleted, and nobody can
+bypass it (https://github.com/ask-solon/ask-solon/rules). It does not stop everything: the owner of
+the organisation could switch the rule off, or delete the repository. It also does not stop a new
+commit that changes a file. The copy at web.archive.org is kept by the Internet Archive, not by us.
 
 ## Check a result in one minute
 
@@ -111,8 +120,8 @@ do not prove the three points above.
 - changed dates, labels, scores or settings, or a record made up from nothing.
 
 For an announced question it does catch another question, choice, rule or sent text. A change after
-publishing fails `verify.py` in a full clone. If we rewrote the history, the activity page would
-show a force push.
+publishing fails `verify.py` in a full clone. While the lock on `main` is on, the history cannot be
+rewritten; if we switched it off and did so, the activity page would show a force push.
 
 Also good to know:
 

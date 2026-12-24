@@ -6,7 +6,8 @@ seats_question_words = 14
 mirror_ratio_min = 0.8
 mirror_ratio_max = 1.25
 max_redrafts = 2
-target_options = 3                 # aim for this many when the evidence supports them
+options_rule = 2
+target_options = 3                 # rule 1 only: aim for this many
 min_options = 2                    # 2 needs a recorded option_count_reason
 max_options = 3
 
@@ -100,6 +101,7 @@ answer_words = 300                # length the panel is asked for
 answer_max_tokens = 4000          # ~450 visible (300 words) + reasoning room at effort low
 claims_max = 5                    # claims kept per extraction
 pick_quote_chars = 200            # longest quote a pick reader may copy
+balanced_order = true             # since 2026-12-24, panels with seats: under each wording every option comes first equally often (panel/s03_panel.py seat_places)
 
 [s4_aggregate]
 dispersion_flag_above = 1.0       # D_o > this -> regionally_contested
@@ -123,7 +125,7 @@ usable_per_wording = 8           # times the wordings asked (16 of 24, 24 of 36)
 default_max_tokens = 8000
 helper_tasks = [
   "s1_queries", "s1_cases", "s1_stats_screen", "s1_screen", "s1_grade", "s3_extract", "s3_pick",
-  "s1_claims_check", "s1_queries_check", "s1_cases_check",
+  "s1_claims_check", "s1_queries_check", "s1_cases_check", "s0_options_check",
 ]
 helper_reasoning = "off"
 reasoning_low_tasks = [

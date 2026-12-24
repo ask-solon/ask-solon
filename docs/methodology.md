@@ -9,6 +9,24 @@ numbers are in `config/gates.toml`, `config/weights_v1.toml` and `config/panel.t
 **Who.** One company has one seat, filled by the model that is, in our judgement on 2026-12-22, the strongest it sells. The exact model
 ids are in each record and in `config/panel.toml` (profile `twelve`).
 
+**The choices.** From 2026-12-24, fixed before any question was asked with this rule, the choices
+are the answers a listener expects: yes and no, or the two the question names. A third needs a real
+example, must be clear from the question, and may not be a part of one side. The model that words
+the question writes them, and a small model of another company, picked by the question id, checks
+them by the same rule. If it objects to a third choice or to unclear or one-sided words, the writer
+writes them again and the checker looks once more. If it still objects to a third choice, there are
+two; if it still objects to the words, the writer's words stay. The checker may add up to 2
+sub-questions. Mistral does not check choices: shown four third choices that were part of one side,
+it accepted all four, where the three others refused each of them. The checkers are strict, not
+proven good. We also gave them two questions where the third choice should have stayed:
+independence, beside becoming a US state or staying a territory (Puerto Rico), and going on changing
+the clocks, beside summer or winter time all year. Of the three checkers, two refused both third
+choices and one refused one of them. So in practice there are nearly always two choices. Why the
+rule changed: a third choice can split the people who say yes, so that the way we cut the choices
+costs a side its majority. The three questions of 2026-12-23 were made the old way, which aimed for
+three choices written by one model. Two of them have three choices and no ruling. In one, under-16s,
+nobody picked the ban: 13 answers picked allowing accounts and 11 parental consent.
+
 **Evidence.** Every call holds the same evidence pack and the same options. An option beyond the
 two core ones that has fewer than 2 pieces of evidence is dropped before the AIs are asked, and the
 record says why.
@@ -51,8 +69,8 @@ did it again when told. Mistral does not write claims or grade: its replies fail
 that compares options or measures take-up, the faults seen then.
 
 **What this does not solve.** The two companies can share a blind spot. The checker sees the writer's
-list, so it may follow it. The options and sub-questions come from the step that words the question,
-where one model writes them. Each record has a table of who did which step.
+list, so it may follow it. The same holds for the choices and sub-questions: the checker sees what the
+writer proposed. Each record has a table of who did which step.
 
 **Settings.** Temperature, answer length and reasoning effort are in each record, per answer. Most
 AIs answer at low reasoning effort, so this is not the most each model can do.
@@ -60,17 +78,41 @@ AIs answer at low reasoning effort, so this is not the most each model can do.
 **Two rounds.** Round 1: every AI gets the neutral wording. Round 2, in other words: six AIs get
 wording A, which leads with one side, and six get wording B, which leads with the other. 24 answers.
 
-**Order.** The options are listed in a different order from call to call, and the order an AI saw is
-stored with its answer. The claims in the evidence pack keep one order.
+**Order.** From 2026-12-24 the order of the choices is balanced: in both rounds each choice comes
+first equally often, also among the AIs with wording A and among those with wording B, and no AI
+sees the same choice first twice. An AI that never answers can still upset the balance. The order an
+AI saw is stored with its answer. Before, the order was turned by the AI's place in the list and by
+the wording. With two choices this tied the order to the wording in round 2 of the petrol cars
+record: every AI with wording A saw one choice first, and every AI with wording B the other, so the
+two effects cannot be told apart there (a dated note in that record). The claims in the evidence
+pack keep one order.
 
-**News.** A question from the news may carry a dated fact sheet. Claude, made by Anthropic and one of
-the twelve AIs, working in Claude Code, searches the news and writes it; a sheet's `written_by` says
-who wrote it when it is given. Every fact names its sources. Code checks the form of the sheet, not
-whether the facts are right. No AI of another company checks them, and we do not claim that a person
-did. Every AI gets the same text, without the names of the outlets. From 2026-12-24 the sheet and its
-sources are in the announcement, before any of the twelve AIs is asked. Only the two lines spoken in
-the video are left out; no AI gets them. In the petrol cars and under-16s records the hash of the
-sheet still includes them, so you cannot recompute it.
+**News.** A question from the news may carry a dated fact sheet. Claude, made by Anthropic and one
+of the twelve AIs, working in Claude Code, searches the news and writes it; a sheet's `written_by`
+says who wrote it when it is given. Every fact names its sources. Code checks the form of the sheet,
+not whether the facts are right. From 2026-12-24, before a question from the news is posted, AIs of
+other companies, none of them Anthropic, read the text of the source pages (`scripts/news_check.py`,
+which holds their instructions): `gpt-6.1-terra` and `mistral-medium-3-5`, and
+`deepseek-v4-pro-0813` where the two do not both find a statement. That last model is itself one of
+the twelve, and OpenAI and Mistral each have another model among them. The announcement names the
+models that did reply. They judge each statement of the sheet and the two spoken lines. A statement
+may translate a page. One with several claims fails when any part is missing. A "supported" counts
+only with a quote of 4 to 40 words (fewer if the statement is shorter), in the page's language, that
+code finds as whole words on a page the sheet names for the statement, and that holds its numbers
+(one of them in a spoken line); a reader without such a quote is asked once more. The upper limit
+was 12 words until 24 December 2026; it was raised after the first real run on the cigarettes
+question ended without a verdict because true quotes were longer. That run is kept in the log and
+counted in the post as failed. The three other sheets of that day were checked with the limit of 12.
+Code checks no more than that: whether the quote says what the statement says is the readers'
+judgement. A verdict is passed (at least two find it) or not passed (two say it is not there, also
+when another page could not be read), and is given once per text. A check that failed itself (no
+usable reply, no counting quote, two pages that could not be read) is no verdict and may be run
+again. Every run goes into our log, and the announcement says how many runs came before, how many of
+them failed and how many other versions of the sheet they read; you cannot verify that log from
+outside. The result is in the sheet as `checked_by`. The check reads the pages the writer chose: it
+cannot tell whether a source is right or what is left out, and we do not claim that a person checked
+anything. A sheet without `checked_by`, such as those of the petrol cars and under-16s records, was
+not checked by another company.
 
 **Code.** From 2026-12-24 a run stores the git commit that asked, and whether it had uncommitted
 changes.
@@ -166,5 +208,8 @@ thrown away: they are in the record of the question, under `earlier_results`, wi
 From 2026-12-24 a question is posted in `questions/` before any of the twelve AIs is asked for its
 answer, with the full text they will be sent, and the record links to it. A question that is
 announced and never finished stays listed, and we add a note. We only add to the history of this
-repository; that is our promise, not a lock. A commit date alone proves nothing: the time GitHub
-received the push is on https://github.com/ask-solon/ask-solon/activity.
+repository. Since 2026-12-24 a GitHub ruleset locks `main`: it cannot be rewritten or deleted, and
+nobody can bypass it (https://github.com/ask-solon/ask-solon/rules). It does not stop everything:
+the owner of the organisation could switch the rule off, or delete the repository. It also does not
+stop a new commit that changes a file. A commit date alone proves nothing: the time GitHub received
+the push is on https://github.com/ask-solon/ask-solon/activity.

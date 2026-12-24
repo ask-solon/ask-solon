@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -80,6 +80,42 @@ class CastAssignment(Frozen):
     reason: str = ""
 
 
+type ThirdFault = Literal["not_real", "not_heard", "part_of_a_side"]
+"""Which of the three conditions for a third option it does not meet (``questions/options.py``)."""
+
+
+class OptionDoubt(Frozen):
+    """The checker's objection to the wording of one option."""
+
+    option_id: OptionId
+    problem: Literal["unclear", "one_sided"]
+    instead: str = Field(min_length=1)
+    """The label the checker would write: a doubt without better words is not one."""
+    reason: str = ""
+
+
+class OptionsLook(Frozen):
+    """One version of the options, with the writer's case and what the second company said of it."""
+
+    question: str
+    writer_model_id: str
+    options: tuple[Option, ...]
+    third_option_case: str = ""
+    """The writer's: which option is the third, who has it, and why it meets the conditions."""
+    checker_model_id: str
+    third_fails: tuple[ThirdFault, ...] = ()
+    doubts: tuple[OptionDoubt, ...] = ()
+    checker_reason: str = ""
+
+
+class OptionsCheck(Frozen):
+    """What two companies said of the options: every version of every redraft, in order. With status
+    ``ok`` the last is the one used."""
+
+    looks: tuple[OptionsLook, ...] = Field(min_length=1)
+    added_sub_questions: tuple[SubQuestionId, ...] = ()
+
+
 class S0Framing(Envelope):
     """``stages/s00_framing/output.json``.
 
@@ -108,6 +144,8 @@ class S0Framing(Envelope):
     judge_votes: tuple[JudgeVote, ...] = ()
     classifier_votes: tuple[ClassifierVote, ...] = ()
     mirror_length_ratio: float | None = Field(default=None, gt=0)
+    options_check: OptionsCheck | None = Field(default=None, exclude_if=lambda v: v is None)
+    """Absent in runs from before 2026-12-24, when one model alone wrote the options."""
     redrafts: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")

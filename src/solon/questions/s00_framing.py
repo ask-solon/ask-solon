@@ -6,10 +6,9 @@ Order, cheapest first:
    with no model call. Election-call words (``vote for``) are only a hint to the classifiers. 2. **Two cross-bloc classifiers** ask "is this about a party, candidate or politician?". If
    either says yes, the topic is declined. 3. **Four drafts**, one per bloc (the writer rotation), each rated for bias by the *next* bloc's
    utility model. The lowest ``bias_p`` below ``win_bias_p_below`` wins. 4. **Two judges** from blocs other than the winner's rate the winning question; a third is asked
-   when they differ, and a majority must call it neutral. 5. **Framing** by the winner's model: 2-3 options (3 when three distinct policies exist; a
-   2-option reply must say why), the two core options, mirrored framings A/B of the core options
-   (word ratio within ``mirror_ratio_min..max``), sub-questions, tension, involved states, banned
-   entities. 6. The tension's anchor pair (``cast.toml``) argues the
+   when they differ, and a majority must call it neutral. 5. Also the two core
+   options, mirrored framings A/B of them (word ratio within ``mirror_ratio_min..max``), tension,
+   involved states and banned entities. 6. The tension's anchor pair (``cast.toml``) argues the
    two core options; the other options go to the remaining characters. The model assigns them and
    writes the reason.
 
@@ -21,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from pydantic import Field
@@ -35,12 +34,12 @@ from solon.core.contracts.s00_framing import (
     DeclineReason,
     Draft,
     JudgeVote,
-    Option,
+    OptionsCheck,
+    OptionsLook,
     S0Framing,
-    SubQuestion,
     Tension,
 )
-from solon.core.contracts.topic import CharacterId, Iso3, OptionId
+from solon.core.contracts.topic import CharacterId, OptionId, SubQuestionId
 from solon.core.stage import Stage, StageContext
 from solon.llm import Panel, StructuredError
 from solon.llm.fence import NOTICE, fence
@@ -59,6 +58,16 @@ from solon.llm.judging import (
     rater_for,
 )
 from solon.llm.structured import failure_flag
+from solon.questions.options import (
+    SPOKEN,
+    SPOKEN_ANSWERS,
+    FrameReply,
+    SpokenFrameReply,
+    Wording,
+    aim_for_three,
+    checked_frame,
+    third_problem,
+)
 
 STAGE_KEY = "s00_framing"
 LEXICON_DECLINES = {
@@ -75,15 +84,17 @@ KIND_REASON = {
 }
 
 
-def _background(news: Mapping[str, str] | None) -> str:
+def _background(news: Mapping[str, str] | None, spoken_options: bool = False) -> str:
     """What happened and what comes next, for a question from the news: quoted data."""
     if not news:
         return ""
     quoted = fence("news", f"What happened: {news['what']}\nWhat comes next: {news['next']}")
+    head = f"\n\nBackground from the news. {NOTICE}\n{quoted}\nUse it only to know what is being "
+    if spoken_options:
+        return f"{head}decided. Keep the question neutral."
     return (
-        f"\n\nBackground from the news. {NOTICE}\n{quoted}\nUse it only to know what is being "
-        "decided. Keep the question neutral, and make the options the policy choices that are "
-        "really on the table."
+        f"{head}decided. Keep the question neutral, and make the options the policy choices that "
+        "are really on the table."
     )
 
 
@@ -91,7 +102,7 @@ QUESTION_WORDS = 25
 """The longest drafted question, unless the params give ``max_words`` (a panel with seats)."""
 
 
-SPOKEN = (
+SPOKEN_QUESTION = (
     "\n- Everyday words a 12-year-old knows. It is spoken aloud."
     '\n- No list of aspects ("considering its costs, benefits and effects"): ask only about the '
     "choice."
@@ -118,18 +129,6 @@ class DraftReply(Reply):
     question: str = Field(min_length=1)
 
 
-class FrameReply(Reply):
-    framing_a: str = Field(min_length=1)
-    framing_b: str = Field(min_length=1)
-    options: tuple[Option, ...] = Field(min_length=1)
-    core_options: tuple[OptionId, ...] = ()
-    two_option_reason: str = ""
-    sub_questions: tuple[SubQuestion, ...] = Field(min_length=1)
-    tension: Tension
-    involved_states: tuple[Iso3, ...] = ()
-    banned_entities: tuple[str, ...] = ()
-
-
 class CastReply(Reply):
     side_assignment: dict[CharacterId, OptionId]
     reason: str = ""
@@ -151,6 +150,8 @@ class Settings:
     target_options: int
     min_options: int
     max_options: int
+    spoken_options: bool
+    """``options_rule = 2`` (``questions/options.py``). Older runs have no key and aim for three."""
 
     @classmethod
     def from_config(cls, c: Mapping[str, Any]) -> Settings:
@@ -164,6 +165,7 @@ class Settings:
             target_options=int(c["target_options"]),
             min_options=int(c["min_options"]),
             max_options=int(c["max_options"]),
+            spoken_options=int(c.get("options_rule", 1)) == 2,
         )
 
 
@@ -265,11 +267,13 @@ class _Framing:
         self.cast_cfg: Mapping[str, Any] = ctx.config["cast"]
         self.banned: Mapping[str, Any] = ctx.config["banned_terms"]
         self.topic: str = ctx.params.get("raw_text") or ctx.store.read_topic()["raw_text"]
-        self.background = _background(ctx.params.get("news"))
+        self.background = _background(ctx.params.get("news"), self.cfg.spoken_options)
         self.max_words = ctx.params.get("max_words")
         self.flags: list[str] = []
         self.gates: list[GateResult] = []
         self.classifiers: tuple[ClassifierVote, ...] = ()
+        self.looks: list[OptionsLook] = []
+        self.added: tuple[SubQuestionId, ...] = ()
 
     # --- the stage ----------------------------------------------------------------------------
 
@@ -384,7 +388,7 @@ class _Framing:
                 values |= {
                     "background": self.background,
                     "max_words": self.max_words or QUESTION_WORDS,
-                    "spoken": SPOKEN if self.max_words else "",
+                    "spoken": SPOKEN_QUESTION if self.max_words else "",
                 }
                 question = ask(
                     self.ctx,
@@ -447,24 +451,55 @@ class _Framing:
         return tuple(votes), " ".join(objections)
 
     def _frame(self, winner: Draft, redraft: int, feedback: str) -> _Framed:
+        if self.cfg.spoken_options:
+            frame, self.added = checked_frame(
+                self.ctx,
+                lambda limit, notes: self._write(
+                    winner, redraft, f"{feedback} {notes}".strip(), SPOKEN, SpokenFrameReply, limit
+                ),
+                question=winner.question,
+                background=self.background,
+                writer=winner.model_id,
+                max_options=self.cfg.max_options,
+                looks=self.looks,
+                flags=self.flags,
+            )
+        else:
+            c = self.cfg
+            wording = aim_for_three(c.target_options, c.min_options, c.max_options)
+            frame = self._write(winner, redraft, feedback, wording, FrameReply, c.max_options)
+        core = core_of(frame)
+        cast = self._cast(winner, frame, core, redraft)
+        return _Framed(frame, core, cast, mirror_ratio(frame.framing_a, frame.framing_b))
+
+    def _write[F: FrameReply](
+        self,
+        winner: Draft,
+        redraft: int,
+        feedback: str,
+        wording: Wording,
+        reply: type[F],
+        max_options: int,
+    ) -> F:
+        """The winner's model writes the options, framings and sub-questions."""
         cfg = self.cfg
         values = {
             "background": self.background,
             "topic": self.topic,
             "question": winner.question,
-            "target_options": cfg.target_options,
-            "min_options": cfg.min_options,
-            "max_options": cfg.max_options,
+            **asdict(wording),
             "feedback": feedback or "none",
         }
 
-        def check(r: FrameReply) -> str | None:
+        def check(r: F) -> str | None:
             ids = [o.option_id for o in r.options]
-            if not cfg.min_options <= len(ids) <= cfg.max_options:
-                return f"give {cfg.min_options} to {cfg.max_options} options, not {len(ids)}"
+            if not cfg.min_options <= len(ids) <= max_options:
+                least = cfg.min_options
+                count = f"{least} to {max_options}" if max_options > least else f"exactly {least}"
+                return f"give {count} options, not {len(ids)}"
             if len(set(ids)) != len(ids):
                 return "option ids must be distinct"
-            if len(ids) == 2 and not r.two_option_reason.strip():
+            if len(ids) == 2 and not cfg.spoken_options and not r.two_option_reason.strip():
                 return (
                     "you gave 2 options: fill two_option_reason with one sentence on why no "
                     f"third option is a distinct policy someone proposes (aim for "
@@ -473,6 +508,8 @@ class _Framing:
             core = core_of(r)
             if len(set(core)) != 2 or not set(core) <= set(ids):
                 return "core_options must name two distinct option ids from options"
+            if (problem := third_problem(r, core)) is not None:
+                return problem
             if len({q.sub_question_id for q in r.sub_questions}) != len(r.sub_questions):
                 return "sub_question ids must be distinct"
             ratio = mirror_ratio(r.framing_a, r.framing_b)
@@ -483,18 +520,9 @@ class _Framing:
                 )
             return None
 
-        frame = ask(
-            self.ctx,
-            "s0_frame",
-            values,
-            winner.model_id,
-            FrameReply,
-            sample_idx=redraft,
-            check=check,
+        return ask(
+            self.ctx, "s0_frame", values, winner.model_id, reply, sample_idx=redraft, check=check
         )
-        core = core_of(frame)
-        cast = self._cast(winner, frame, core, redraft)
-        return _Framed(frame, core, cast, mirror_ratio(frame.framing_a, frame.framing_b))
 
     def _cast(
         self, winner: Draft, frame: FrameReply, core: tuple[OptionId, ...], redraft: int
@@ -542,9 +570,7 @@ class _Framing:
             framing_a=frame.framing_a,
             framing_b=frame.framing_b,
             options=frame.options,
-            option_count_reason=(
-                frame.two_option_reason.strip() if len(frame.options) == 2 else ""
-            ),
+            option_count_reason=self._why_two(frame) if len(frame.options) == 2 else "",
             core_options=rnd.framed.core,
             sub_questions=frame.sub_questions,
             tension=frame.tension,
@@ -555,8 +581,17 @@ class _Framing:
             winner_bloc=rnd.winner.bloc,
             judge_votes=rnd.votes,
             mirror_length_ratio=rnd.framed.ratio,
+            options_check=self._options_check(self.added),
             redrafts=redrafts,
         )
+
+    def _options_check(self, added: tuple[SubQuestionId, ...] = ()) -> OptionsCheck | None:
+        if not self.looks:
+            return None
+        return OptionsCheck(looks=tuple(self.looks), added_sub_questions=added)
+
+    def _why_two(self, frame: FrameReply) -> str:
+        return SPOKEN_ANSWERS if self.cfg.spoken_options else frame.two_option_reason.strip()
 
     def _needs_human(self, rnd: _Round, reason: str, redrafts: int) -> S0Framing:
         self.flags.append(f"needs_human:{reason}")
@@ -566,6 +601,7 @@ class _Framing:
             drafts=rnd.drafts,
             winner_bloc=rnd.winner.bloc if rnd.winner else None,
             judge_votes=rnd.votes,
+            options_check=self._options_check(),
             redrafts=redrafts,
         )
 

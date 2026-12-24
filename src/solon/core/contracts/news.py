@@ -4,11 +4,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import date
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, ValidationError, model_validator
 
@@ -105,6 +106,51 @@ class NewsFact(Frozen):
     sources: tuple[int, ...]
 
 
+class CheckedStatement(Frozen):
+    statement: str
+    """``what``, ``next``, ``place``, ``date``, ``facts[n]`` or ``say[n]``."""
+    result: Literal["supported"]
+    sources: tuple[int, ...] = Field(min_length=1)
+    """The sources on which code found a quote of a reader."""
+
+
+class NewsCheck(Frozen):
+    """What ``scripts/news_check.py`` found on a pass. No page text and no quotes."""
+
+    models: tuple[str, ...]
+    """The readers that gave a usable reply."""
+    date: date
+    sheet_sha256: str
+    """``sheet_sha`` of what was checked: a sheet edited afterwards is refused."""
+    runs_before: int
+    """Checks of this question's sheet run before this one, whatever their outcome."""
+    passed_before: int
+    not_passed_before: int
+    failed_before: int
+    trials_before: int
+    """Of those runs, trials of the check, some with other models and older rules."""
+    planted_before: int
+    """Of those runs, on a copy with facts made wrong on purpose."""
+    versions_before: int
+    """How many other texts of the sheet were read; a planted copy is none."""
+    unread: tuple[int, ...]
+    statements: tuple[CheckedStatement, ...]
+
+    @model_validator(mode="after")
+    def _readers(self) -> Self:
+        companies = {m.split("/")[0].casefold() for m in self.models}
+        if len(companies) < 2 or len(companies) != len(self.models) or "anthropic" in companies:
+            raise ValueError("checked_by needs two companies' readers, neither Anthropic")
+        return self
+
+
+def sheet_sha(sheet: dict[str, object]) -> str:
+    """The hash of a sheet's JSON without ``checked_by``."""
+    kept = {k: v for k, v in sheet.items() if k != "checked_by"}
+    text = json.dumps(kept, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def long_date(day: date) -> str:
     """``15 December 2026``."""
     return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"
@@ -148,6 +194,9 @@ class NewsSheet(Frozen):
     written_by: str | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
     """Who searched the news and wrote the sheet. Stored and public, sent to no AI."""
 
+    checked_by: NewsCheck | None = Field(default=None, exclude_if=lambda v: v is None)
+    """The check of the facts by AIs of other companies. Stored and public, sent to no AI."""
+
     @model_validator(mode="after")
     def _rules(self) -> Self:
         if self.date > self.checked:
@@ -161,7 +210,37 @@ class NewsSheet(Frozen):
                 raise ValueError(f"{where}: needs two sources with different names")
         if wrong := _say_problems(self):
             raise ValueError("; ".join(wrong))
+        written = self.model_dump(mode="json", exclude={"checked_by"})
+        if self.checked_by:
+            if self.checked_by.sheet_sha256 != sheet_sha(written):
+                raise ValueError("checked_by is of another sheet: run scripts/news_check.py again")
+            rows = self.checked_by.statements
+            named = self.statements()
+            if sorted(r.statement for r in rows) != sorted(named):
+                raise ValueError("checked_by does not have one row for each statement")
+            for row in rows:
+                own = named[row.statement][1]
+                if not set(row.sources) <= set(range(len(self.sources)) if own is None else own):
+                    raise ValueError(f"checked_by: {row.statement} rests on a source not named")
         return self
+
+    def statements(self) -> dict[str, tuple[str, tuple[int, ...] | None]]:
+        """``{id: (text, the sources named for it, or None for any)}``: what a check judges.
+
+        The place and the date are statements of their own only when ``what`` does not hold them."""
+        day = long_date(self.date).rsplit(" ", 1)[0]
+        alone = {}
+        if self.place.casefold() not in self.what.casefold():
+            alone["place"] = (f"The news is about {self.place}.", None)
+        if not re.search(rf"\b{day}\b", self.what):
+            alone["date"] = (f"The date of the news is {long_date(self.date)}.", None)
+        return {
+            "what": (self.what, self.what_sources),
+            "next": (self.next, self.next_sources),
+            **alone,
+            **{f"facts[{n}]": (f.text, f.sources) for n, f in enumerate(self.facts)},
+            **{f"say[{n}]": (line, None) for n, line in enumerate(self.say)},
+        }
 
     def names(self, indexes: tuple[int, ...]) -> tuple[str, ...]:
         return tuple(dict.fromkeys(self.sources[i].name for i in indexes))

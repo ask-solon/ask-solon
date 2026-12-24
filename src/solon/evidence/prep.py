@@ -81,11 +81,15 @@ class PrepRoster:
     """In order: the first ``n_graders`` grade, the next breaks ties."""
 
 
+def question_number(question_id: str) -> int:
+    """The number that shares out the roles: the sha256 of the question id without its date."""
+    return int(hashlib.sha256(stable_topic(question_id).encode()).hexdigest()[:8], 16)
+
+
 def prep_roster(panel: Panel, question_id: str, claim_writers: Sequence[str]) -> PrepRoster:
     """The roles of one question (table above). ``claim_writers``: the models that may write
     claims (``[s1_evidence] claim_writers``)."""
-    number = int(hashlib.sha256(stable_topic(question_id).encode()).hexdigest()[:8], 16)
-    number, turn = divmod(number, len(claim_writers))
+    number, turn = divmod(question_number(question_id), len(claim_writers))
     writer = claim_writers[turn]
     models = [panel.utility[b] for b in panel.extractor_cycle]
     others = [m for m in models if vendor_of(m) != vendor_of(writer)]
