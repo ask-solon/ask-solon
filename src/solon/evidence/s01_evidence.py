@@ -92,6 +92,7 @@ from solon.evidence.queries import (
     missing_coverage,
     plan_of,
 )
+from solon.evidence.queries_check import second_look
 from solon.evidence.s1_assemble import stage_gates, with_gaps
 from solon.evidence.settings import Settings, pick_indicators
 from solon.evidence.snowball_run import TRACK as SNOWBALL_TRACK
@@ -175,6 +176,8 @@ class _Evidence(ClaimsPlanning):
         self.grade_tiebreaker = grade_tiebreaker(panel, self.topic_id, self.graders)  # D43d
         self.planner: Judge = judge_for(panel, self.cfg.planner_model)
         self.roster = screen_roster(panel, self.topic_id)
+        if self.cfg.prep_check:
+            self._share_roles(panel)
         self.confirmer: Judge | None = next(
             (
                 j
@@ -337,6 +340,7 @@ class _Evidence(ClaimsPlanning):
             max_cases=cfg.max_cases,
             status_quo=self.status_quo,
             claims=claim_models,
+            step=self.prep.cases if self.prep else None,
         )
         coverage = coverage_of(
             items, len(stats), len(cases), option_ids, sub_ids, [c.claim_id for c in claims]
@@ -439,10 +443,11 @@ class _Evidence(ClaimsPlanning):
                     self.ctx,
                     "s1_queries",
                     values,
-                    self.helper.model_id,
+                    (self.prep.queries.writer if self.prep else self.helper).model_id,
                     QueriesReply,
                     flags=self.flags,
                     check=lambda r: missing_coverage(r, option_ids),
+                    exclude_vendors=self.prep.queries.writer_excludes if self.prep else (),
                 )
                 plan += plan_of(sq.sub_question_id, reply, option_ids)
                 stat_q += _unique(reply.stat_queries)
@@ -452,6 +457,8 @@ class _Evidence(ClaimsPlanning):
         capped, cut = cap_queries(dedupe_queries([*plan, *claim_plan]), self.cfg.max_paper_queries)
         if cut:
             self.flags.append(f"queries_capped:{cut}")
+        if self.prep is not None:
+            capped += second_look(self.ctx, capped, self.prep.queries, s0, self.flags)
         return capped, _unique(stat_q)
 
     def _search_papers(

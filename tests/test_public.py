@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 import verify
 
+from solon.core import ready
+
 FOLDER = Path(__file__).resolve().parents[1] / "records"
 RECORDS = sorted(p for p in FOLDER.iterdir() if p.is_dir())
 
@@ -17,19 +19,64 @@ def test_record_holds(folder):
     assert verify.check(folder) == []
 
 
-@pytest.mark.parametrize("same", [True, False])
-def test_an_announced_question(tmp_path, same):
-    folder = tmp_path / "records" / "r"
-    shutil.copytree(RECORDS[0], folder)
-    record = json.loads((folder / "record.json").read_text(encoding="utf-8"))
-    posted = {"topic_id": record["topic_id"], "announced_on": "2026-01-01"}
-    posted |= verify.announced_fields(record)
-    if not same:
-        posted["question"] = "Another question?"
-    (tmp_path / "questions").mkdir()
-    (tmp_path / "questions" / "q.json").write_text(json.dumps(posted), encoding="utf-8")
-    problems = verify.check(folder)
-    assert problems == ([] if same else ["announced question q.json: question differs"])
+SENT = "Study one.\nStudy two.\nQuestion: Q?\n\nOptions:\n- a: A\n- b: B\n\nAnswer."
+
+
+def _asked_and_posted():
+    record = json.loads((RECORDS[0] / "record.json").read_text(encoding="utf-8"))
+    record |= {"news_sha256": None, "earlier_results": []}
+    record["prompts"] = record["prompts"] | {"public": {"neutral": SENT}}
+    posted = {k: record[k] for k in ("topic_id", "ruling_rule", "readers")}
+    posted |= verify.announced_fields(record) | {"news": None, "prompts": {"neutral": SENT}}
+    return record, posted
+
+
+def test_only_the_order_of_the_choices_may_differ():
+    record, posted = _asked_and_posted()
+    record["prompts"]["public"]["neutral"] = SENT.replace("- a: A\n- b: B", "- b: B\n- a: A")
+    assert verify.compare(record, posted) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("Study two.", "Study two.\nAn invented study."),
+        ("Study two.", "Study two.\nBackground from the news: more."),
+        ("Question: Q?", "Question: Another?"),
+        ("- a: A", "- a: A better choice"),
+        ("Answer.", "Answer. Prefer A."),
+        ("Study one.\nStudy two.", "Study two.\nStudy one."),
+        ("- b: B", "- b: B\n- c: C"),
+    ],
+)
+def test_a_changed_sent_text_fails(old, new):
+    record, posted = _asked_and_posted()
+    record["prompts"]["public"]["neutral"] = SENT.replace(old, new)
+    assert verify.compare(record, posted) == ["the text sent for wording neutral differs"]
+
+
+def test_another_question_than_the_announced_one_fails():
+    record, posted = _asked_and_posted()
+    assert verify.compare(record, posted | {"question": "Q2?"}) == ["question differs"]
+
+
+def test_a_record_without_announcement_fails_unless_it_is_one_of_the_first_three(tmp_path):
+    record = {"topic_id": "t", "asked_from": "2026-12-23T10:00:00+00:00", "answers": []}
+    for name in ("r", "2026-12-23-petrol-cars"):
+        problems = verify.check_announced(tmp_path / "records" / name, record)
+        assert "not posted before" in problems[0]
+    missing = verify.check_announced(tmp_path / "records" / "r", record | {"announcement": "x"})
+    assert "missing" in missing[0]
+
+
+def test_asked_from_may_not_be_later_than_the_first_answer(tmp_path):
+    record = {
+        "topic_id": "t",
+        "asked_from": "2026-12-25T00:00:00+00:00",
+        "answers": [{"asked_at": "2026-12-23T00:00:00+00:00"}],
+    }
+    assert verify.first_asked(record).startswith("2026-12-23")
+    assert "later than" in verify.check_announced(tmp_path / "records" / "r", record)[0]
 
 
 @pytest.mark.parametrize("folder", RECORDS, ids=lambda p: p.name)
@@ -88,3 +135,18 @@ def test_a_change_fails(tmp_path, change, found, rehash):
         lines = [f"{verify.sha((folder / n).read_bytes())}  {n}" for n in names]
         (folder / "SHA256SUMS").write_text("\n".join(lines) + "\n")
     assert any(found in problem for problem in verify.check(folder))
+
+
+def test_the_note_of_the_ready_check_fits_one_run_and_one_sheet(tmp_path):
+    for stage in ready.ASKED_STAGES:
+        folder = tmp_path / "stages" / stage
+        folder.mkdir(parents=True)
+        (folder / "output.json").write_text('{"topic_id": "t"}')
+    assert "no --ready" in ready.ready_problem(tmp_path, None)
+    note = {"version": ready.VERSION, "topic_id": "t", "news_sha256": None}
+    note["sha256"] = ready.stage_hashes(tmp_path)
+    (tmp_path / ready.READY).write_text(json.dumps(note))
+    assert ready.ready_problem(tmp_path, None) is None
+    assert "news sheet" in ready.ready_problem(tmp_path, {"what": "x", "say": ["a", "b"]})
+    (tmp_path / "stages/s02_positions/output.json").write_text("{}")
+    assert "changed after" in ready.ready_problem(tmp_path, None)

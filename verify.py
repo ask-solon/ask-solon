@@ -9,12 +9,25 @@ Python standard library only. It reads files and changes nothing.
 import hashlib
 import json
 import math
+import re
+import subprocess
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 NO_CHOICE, FAILED = "cannot_choose", "failed"
 CRITERIA = ("wellbeing", "fairness", "rights", "sustainability", "evidence_reversibility")
+
+
+ACTIVITY = "https://github.com/ask-solon/ask-solon/activity"
+ARCHIVE = r"https://web\.archive\.org/web/\d{14}/https://github\.com/ask-solon/ask-solon/\S+"
+# The only records of questions that were asked without being posted first, by name and topic.
+NOT_ANNOUNCED = {
+    "2026-12-23-petrol-cars": "20261223-should-sales-of-new-petrol-cars-end-in-2-e21e",
+    "2026-12-23-basic-income": "20261223-should-every-adult-get-a-basic-income-fr-a84c",
+    "2026-12-23-under-16s": "20261223-should-social-media-be-banned-for-under-098c",
+}
 
 
 def sha(data):
@@ -107,25 +120,145 @@ def check(folder):
     for n, earlier in enumerate(record["earlier_results"], 1):
         found = check_answers({**record, **earlier})
         problems += [f"earlier result {n}: {p}" for p in found]
-    return problems + check_announced(folder, record)
+    return problems + check_unchanged(folder) + check_announced(folder, record)
+
+
+def git(root, *args):
+    try:
+        done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    except OSError:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def same_order(text):
+    """The sent text with its list of choices sorted: only that order differs between calls."""
+    lines = text.split("\n")
+    if "Options:" not in lines:
+        return lines
+    start = len(lines) - lines[::-1].index("Options:")
+    end = next((i for i in range(start, len(lines)) if not lines[i].startswith("- ")), len(lines))
+    return lines[:start] + sorted(lines[start:end]) + lines[end:]
+
+
+def compare(record, posted):
+    """What differs between a record and what was posted before it was asked."""
+    now = announced_fields(record) | {
+        k: record[k] for k in ("topic_id", "ruling_rule", "readers")
+    }
+    wrong = [f"{key} differs" for key in now if posted.get(key) != now[key]]
+    news = posted.get("news")
+    text = json.dumps(news, sort_keys=True, ensure_ascii=False)
+    if (sha(text) if news else None) != record["news_sha256"]:
+        wrong.append("news sheet differs")
+    wanted = posted.get("prompts") or {}
+    for asking in [record, *record["earlier_results"]]:
+        sent = asking["prompts"]["public"]
+        if set(sent) != set(wanted):
+            wrong.append("the wordings that were sent differ")
+        wrong += [
+            f"the text sent for wording {key} differs"
+            for key in sent
+            if key in wanted and same_order(sent[key]) != same_order(wanted[key])
+        ]
+    return wrong
+
+
+def first_asked(record):
+    """The earliest moment any AI was asked, over every asking in the record."""
+    askings = [record, *record.get("earlier_results", [])]
+    stamps = [a.get("asked_at") for x in askings for a in x.get("answers", [])]
+    stamps += [x["asked_from"] for x in askings]
+    return min((s for s in stamps if s), key=datetime.fromisoformat)
+
+
+def times(root, name, asked_from):
+    """``(sentence, problems)``: when the announcement was committed and the asking began."""
+    files = [f"questions/{name}/{f}" for f in ("announcement.json", "README.md", "SHA256SUMS")]
+    shallow = git(root, "rev-parse", "--is-shallow-repository")
+    if shallow != "false":
+        why = "a shallow clone" if shallow == "true" else "no git history here"
+        return f"commit time unknown ({why}); asking began {asked_from}", []
+    added = git(root, "log", "--diff-filter=A", "--format=%cI", "--", files[0])
+    if not added:
+        return "", [f"announcement {name}: not committed"]
+    first = added.split("\n")[-1]
+    problems = []
+    commits = git(root, "log", "--format=%H", "--", *files)
+    if len(commits.split()) > 1 or git(root, "status", "--porcelain", "--", *files):
+        problems.append(f"announcement {name}: changed after it was posted")
+    if datetime.fromisoformat(first) > datetime.fromisoformat(asked_from):
+        problems.append(f"announcement {name}: committed after the asking began")
+    return f"committed {first} (by our own clock); asking began {asked_from}", problems
+
+
+def check_unchanged(folder):
+    """A published file is one commit; a later edit shows in the history."""
+    problems = []
+    for name in ("record.json", "README.md", "prompt.md"):
+        commits = git(folder, "log", "--format=%H", "--", name) or ""
+        edited = git(folder, "diff", "--name-only", "HEAD", "--", name)
+        if len(commits.split()) > 1 or (commits and edited):
+            problems.append(f"{name}: changed after it was published")
+    return problems
+
+
+def archive_of(path):
+    file = path / "archive.txt"
+    return file.read_text(encoding="utf-8").strip() if file.exists() else None
 
 
 def check_announced(folder, record):
-    """A question posted before it was asked: the record must be what was announced."""
-    problems = []
-    for path in sorted((folder.resolve().parent.parent / "questions").glob("*.json")):
-        posted = json.loads(path.read_text(encoding="utf-8"))
-        if posted["topic_id"] != record["topic_id"]:
-            continue
-        now = announced_fields(record)
-        problems += [
-            f"announced question {path.name}: {key} differs"
-            for key in now
-            if posted[key] != now[key]
-        ]
-        if record["asked_from"][:10] < posted["announced_on"]:
-            problems.append(f"announced question {path.name}: dated after the answers")
-    return problems
+    """Every record but the three first ones was posted first and is what was posted."""
+    folder = folder.resolve()
+    root = folder.parent.parent
+    problems = [
+        "asked_from: later than the first answer"
+        for x in [record, *record.get("earlier_results", [])]
+        if x.get("answers")
+        and datetime.fromisoformat(x["asked_from"])
+        > datetime.fromisoformat(first_asked(x | {"earlier_results": []}))
+    ]
+    name = record.get("announcement")
+    if not name:
+        exempt = folder.name in NOT_ANNOUNCED and NOT_ANNOUNCED[folder.name]
+        if not exempt or exempt != record.get("topic_id"):
+            problems.append("announcement: this question was not posted before it was asked")
+        return problems
+    path = root / "questions" / name
+    if not (path / "announcement.json").is_file():
+        return [*problems, f"announcement {name}: missing"]
+    for line in (path / "SHA256SUMS").read_text().splitlines():
+        digest, file = line.split("  ", 1)
+        if sha((path / file).read_bytes()) != digest:
+            problems.append(f"announcement {name}: {file} does not match its hash")
+    posted = json.loads((path / "announcement.json").read_text(encoding="utf-8"))
+    problems += [f"announcement {name}: {p}" for p in compare(record, posted)]
+    if marked_unfinished(path):
+        problems.append(f"announcement {name}: marked as not finished, with no later note")
+    if (url := archive_of(path)) and not re.fullmatch(ARCHIVE, url):
+        problems.append(f"announcement {name}: archive.txt is not a web.archive.org address")
+    return problems + times(root, name, first_asked(record))[1]
+
+
+def marked_unfinished(folder):
+    """Each "finished after all" note answers one "not finished" note before it, no later one."""
+    return len(list(folder.glob("NOTE-*-not-finished.md"))) > len(
+        list(folder.glob("NOTE-*-finished-after-all.md"))
+    )
+
+
+def open_questions(root):
+    """Every announced question that has no record, with what its notes say."""
+    done = {
+        json.loads(p.read_text(encoding="utf-8")).get("announcement")
+        for p in (root / "records").glob("*/record.json")
+    }
+    return sorted(
+        p.parent.name + (" (marked not finished)" if marked_unfinished(p.parent) else "")
+        for p in (root / "questions").glob("*/announcement.json")
+        if p.parent.name not in done
+    )
 
 
 def announced_fields(record):
@@ -197,6 +330,10 @@ def check_answers(record):
 
 
 def main(argv):
+    if len(argv) == 1:
+        names = open_questions(Path(__file__).resolve().parent)
+        print("announced, not yet finished:", ", ".join(names) or "none")
+        return 0
     if len(argv) != 2:
         print(__doc__)
         return 2
@@ -208,6 +345,16 @@ def main(argv):
         return 1
     record = json.loads((Path(argv[1]) / "record.json").read_text(encoding="utf-8"))
     print("OK:", record["question"])
+    if name := record.get("announcement"):
+        root = Path(argv[1]).resolve().parent.parent
+        print(f"  announced: {times(root, name, first_asked(record))[0]}")
+        print(f"  a commit date alone proves nothing; the time GitHub got it: {ACTIVITY}")
+        if list((root / "questions" / name).glob("NOTE-*-not-finished.md")):
+            print(f"  once marked not finished; see the notes in questions/{name}/")
+        if url := archive_of(root / "questions" / name):
+            print(f"  independent copy (only its form is checked here): {url}")
+    else:
+        print("  announced: no, this question was not posted before it was asked")
     for name, t in record["counts"]["rounds"].items():
         rest = f"no choice {t['cannot_choose']}, failed {t['failed']}"
         print(f"  round {name}: {t['options']}, {rest}")

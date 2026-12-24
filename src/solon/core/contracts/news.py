@@ -116,6 +116,7 @@ def _numbers(text: str) -> set[str]:
 
 
 def _say_problems(sheet: NewsSheet) -> list[str]:
+    """Nothing in code checks their meaning."""
     first, both = sheet.say[0], " ".join(sheet.say)
     month, day = _MONTHS[sheet.date.month - 1], sheet.date.day
     dated = rf"\b({_ORDINALS[day - 1]}( of)? {month}|{day} {month}|{month} {day})\b"
@@ -144,6 +145,8 @@ class NewsSheet(Frozen):
     next_sources: tuple[int, ...]
     checked: date
     say: tuple[str, str]
+    written_by: str | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
+    """Who searched the news and wrote the sheet. Stored and public, sent to no AI."""
 
     @model_validator(mode="after")
     def _rules(self) -> Self:
@@ -162,10 +165,6 @@ class NewsSheet(Frozen):
 
     def names(self, indexes: tuple[int, ...]) -> tuple[str, ...]:
         return tuple(dict.fromkeys(self.sources[i].name for i in indexes))
-
-    def info(self) -> NewsInfo:
-        used = (*self.what_sources, *self.next_sources, *(i for f in self.facts for i in f.sources))
-        return NewsInfo(date=self.date.isoformat(), place=self.place, sources=self.names(used))
 
     def background(self) -> str:
         """What every AI reads: no outlet names."""

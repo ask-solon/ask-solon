@@ -62,7 +62,7 @@ from solon.core.hashing import bytes_sha256, to_plain
 from solon.core.ids import call_id as make_call_id
 from solon.core.seeds import seed_for as topic_seed
 from solon.core.stage import Stage, StageContext, StageError
-from solon.core.store import RunStore, code_state
+from solon.core.store import ReplaySource, RunStore, code_state
 from solon.llm import (
     BudgetExceeded,
     EmptyReplyError,
@@ -285,7 +285,7 @@ class PanelStage(Stage):
         try:
             return _PanelRun(ctx).run()
         finally:  # also after a failed attempt: it may have asked
-            if ctx.params.get("mode") == "live":
+            if ctx.params.get("mode") == "live" and ctx.source is not ReplaySource.RECORDED:
                 _record_code(ctx.store, ctx.attempt)
 
 

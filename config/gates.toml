@@ -52,6 +52,8 @@ stance_shortlist_factor = 2        # shortlist = this x the reserved depth per c
 one_sided_min = 3                 # evidence_one_sided: this many supporting items and no opposing or mixed one
 pack_tokens_target = 13000
 planner_model = "anthropic/claude-haiku-5.5"   # the s1_outcomes planner (and its re-asks), fixed; it no longer rotates with the run-id date. Everything else keeps the date-hashed helper
+prep_check = true                 # 2026-12-24: claims, queries and cases each have a writer and a checker of two companies, the roles shared out by the question id (evidence/prep.py). Runs recorded without this key keep planner_model and one model per step
+claim_writers = ["anthropic/claude-haiku-5.5", "deepseek/deepseek-v4-flash"]   # who writes the claims, in turn by question id. Trial of 2026-12-24 (two questions, two tries each): deepseek-v4-flash gave usable plans, upstage/solar-pro4 failed 4 of 4, so it neither writes nor checks claims (evidence/prep.py). mistral-small: poor plans on all three topics of 2026-11-14
 n_graders = 2                     # the lower GRADE wins
 since_year = 2000                 # papers and statistics start here; recency is only a tie-breaker
 recency_full_years = 5            # recency is 1.0 up to this age ...
@@ -121,6 +123,7 @@ usable_per_wording = 8           # times the wordings asked (16 of 24, 24 of 36)
 default_max_tokens = 8000
 helper_tasks = [
   "s1_queries", "s1_cases", "s1_stats_screen", "s1_screen", "s1_grade", "s3_extract", "s3_pick",
+  "s1_claims_check", "s1_queries_check", "s1_cases_check",
 ]
 helper_reasoning = "off"
 reasoning_low_tasks = [

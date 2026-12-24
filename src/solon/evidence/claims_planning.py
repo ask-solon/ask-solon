@@ -19,7 +19,7 @@ from typing import Any
 from solon.core.adapter_mode import LIVE
 from solon.core.contracts.s00_framing import S0Framing
 from solon.core.contracts.topic import Criterion
-from solon.core.stage import StageContext
+from solon.core.stage import StageContext, StageError
 from solon.evidence.claim_budget import Problem
 from solon.evidence.claim_cache import CACHE_ENV as CLAIM_CACHE_ENV
 from solon.evidence.claim_cache import PIN_ENV as CLAIMS_PIN_ENV
@@ -38,12 +38,14 @@ from solon.evidence.claim_orphans import (
     retag_groups,
     retag_refs,
 )
+from solon.evidence.claims_check import second_look
 from solon.evidence.claims_reask import Asked, reask_again, second_turns
 from solon.evidence.grading import Graded, Scored
 from solon.evidence.outcomes import Claim, ClaimsReply, Outcome, checked, renamed
+from solon.evidence.prep import PrepRoster, prep_roster
 from solon.evidence.settings import Settings
 from solon.evidence.stance_check import ScreenRoster, recheck, screen_pass
-from solon.llm import StructuredError
+from solon.llm import Panel, StructuredError
 from solon.llm.judging import Judge, ask_utility
 from solon.llm.structured import failure_flag
 
@@ -66,12 +68,24 @@ class ClaimsPlanning:
     mode: str
     helper: Judge
     planner: Judge
+    prep: PrepRoster | None = None
     roster: ScreenRoster
+    graders: tuple[Judge, ...]
+    grade_tiebreaker: Judge | None
     flags: list[str]
     status_quo: str | None
     claims_replanned: bool
     dropped_claims: tuple[Failed, ...] = ()
     search_outcomes: tuple[tuple[str, str], ...]
+
+    def _share_roles(self, panel: Panel) -> None:
+        """``prep_check``: every S1 role from one roster, instead of the fixed planner and the
+        date-hashed helper, screeners and graders."""
+        n = self.cfg.n_graders
+        prep = prep_roster(panel, self.topic_id, self.cfg.claim_writers)
+        self.prep, self.planner, self.helper = prep, prep.claims.writer, prep.stats
+        self.roster, self.graders = prep.screen, prep.graders[:n]
+        self.grade_tiebreaker = next(iter(prep.graders[n:]), None)
 
     def _plan_claims(self) -> tuple[list[Outcome], list[Claim]]:
         """Outcomes plus the claims of every option (one per sub-question outcome, up to
@@ -85,12 +99,16 @@ class ClaimsPlanning:
         cache = self._claim_cache()
         frame = frame_hash(self.s0)
         plan = self._pinned_plan(option_ids)
+        if plan is not None:
+            plan = self._checked(plan)  # nobody wrote it today, but a company still checks it
         if plan is None and cache is not None:
             plan = cache.load(self.topic_id, option_ids, frame)
             if plan is not None:
                 self.flags.append("claims_cached")
         if plan is None:
-            plan = self._ask_claims("")
+            plan = self._new_plan("")
+            if plan is None and self.prep is not None:
+                raise StageError(f"S1 claims: no usable plan from {self.planner.model_id}")
             if plan is None:
                 self.flags.append("claims_failed")
                 return [], []
@@ -100,6 +118,16 @@ class ClaimsPlanning:
         self.claims_replanned = plan.replanned
         self.search_outcomes = plan.search
         return list(plan.outcomes), list(plan.claims)
+
+    def _new_plan(self, context: str) -> ClaimPlan | None:
+        """``_ask_claims``, then another company's additions (``claims_check``, ``prep_check``)."""
+        plan = self._ask_claims(context)
+        return plan if plan is None else self._checked(plan)
+
+    def _checked(self, plan: ClaimPlan) -> ClaimPlan:
+        if self.prep is None:
+            return plan
+        return second_look(self.ctx, plan, self.prep.claims, self.s0, self.flags)
 
     def _ask_claims(self, context: str) -> ClaimPlan | None:
         """One ``s1_outcomes`` call (a failed check, anchor, coverage, budget or 
@@ -147,6 +175,7 @@ class ClaimsPlanning:
                 ClaimsReply,
                 flags=self.flags,
                 check=check,
+                exclude_vendors=self.prep.claims.writer_excludes if self.prep else (),
             )
         except StructuredError as exc:
             cut = failure_flag(exc)
@@ -188,7 +217,10 @@ class ClaimsPlanning:
 
     def _claim_cache(self) -> ClaimCache | None:
         """The claim cache: live runs, or any run when ``SOLON_CLAIM_CACHE_DIR`` is set (a mock
-        plan must never land in the default cache)."""
+        plan must never land in the default cache). Not with ``prep_check``: a stored plan does
+        not say who wrote and checked it, and the LLM cache makes asking again free."""
+        if self.prep is not None:
+            return None
         if not self.cfg.claim_cache or (self.mode != LIVE and CLAIM_CACHE_ENV not in os.environ):
             return None
         return ClaimCache(claim_cache_dir())
@@ -238,7 +270,10 @@ class ClaimsPlanning:
         """One re-plan with the orphan titles as context; only the orphans and the items tagged
         on a changed claim are re-tagged."""
         outcomes, claims = current
-        plan = self._ask_claims(orphan_context(orphans))
+        try:
+            plan = self._new_plan(orphan_context(orphans))
+        except StageError:  # the plan in use was checked: keep it
+            plan = None
         if plan is None or not plan.claims:
             self.flags.append("claim_replan_failed")
             return tuple(graded), list(outcomes), list(claims), list(pool)

@@ -14,6 +14,17 @@ readers. In all three current runs a smaller Claude model (Claude Haiku) also:
 In two of the three runs it wrote search queries and summarised cases, and in one it ran the party
 check. Each record page has a table, "Who did which step".
 
+For the two current questions from the news (petrol cars, under-16s), Claude, working in Claude
+Code, also searched the news and wrote the facts that every AI got. No AI of another company
+checked them, and we cannot show that a person did. The table does not show this step; a dated note
+in each of the two records does, with the sources.
+
+For questions asked from 2026-12-24, Claude Haiku or a DeepSeek model writes the claims, picked by
+the question id, and a model of another company checks them; the search queries and the cases are
+written and checked the same way. So Claude Haiku always has at least 2 of the 14 roles in preparing the evidence, and at most 4. For a
+question from the news, Claude still searches the news and writes the facts, unless the sheet names
+another writer. `docs/methodology.md`, section 1, has the roles, the limits and when a question stops.
+
 In an asking every AI gets the same evidence and the same rule (only the order of
 the options, and in round 2 the wording, differ by design), and you can check that here.
 
@@ -24,7 +35,7 @@ the options, and in round 2 the wording, differ by design), and you can check th
 - `src/solon/`: the code for the question wording (S0), the evidence (S1), the two positions (S2),
   asking the AIs (S3), counting (S4) and the ruling (S5), with their prompts and settings.
 - `docs/methodology.md`: the rules, and when they changed.
-- `questions/`: questions posted before they were asked (none yet).
+- `questions/`: questions posted before they were asked.
 
 The current records are **examples from a first round of tests**.
 
@@ -44,9 +55,23 @@ prompts are exactly as sent, so their own examples may mention topics we have no
 The code is here to read. It does not run as a whole pipeline here, because settings for the
 private parts are left out; `verify.py`, `ask.py` and the tests do run.
 
-A question asked again keeps its first answers in the record, under `earlier_results`. A question
-may also be posted in `questions/` before anyone has answered it; `verify.py` then checks that the
-record matches what was posted.
+A question asked again keeps its first answers in the record, under `earlier_results`.
+
+Each question is posted in `questions/` before any of the twelve AIs is asked for its answer
+(other AIs prepare the question first): the full text each wording is sent as, the choices, the
+evidence, the news and the rule. `verify.py` compares that text with the text in the record; only
+the order of the choices may differ, and paper abstracts are left out of both. The three first
+examples were asked before we began this.
+
+**When was it posted?** A commit date alone proves nothing, because our own computer sets it. The
+time GitHub received the push is shown on the public activity page,
+https://github.com/ask-solon/ask-solon/activity. A question's folder may also get an `archive.txt`
+with the address of a copy at web.archive.org; `verify.py` checks only the form of that address.
+
+A question we announce and do not finish stays listed, and we add a note with the reason.
+`python verify.py` without a folder lists the announced questions that are not finished. We do not
+change published records or announcements, and correct them only by a new dated note. That is our
+promise, not a lock.
 
 ## Check a result in one minute
 
@@ -66,25 +91,37 @@ settings, and the models may have changed since.
 
 ## What this cannot prove
 
-- Removing `earlier_results`, the refill note or a listed reply that did not count, and rehashing,
-  passes `verify.py`.
-- A posted question is matched to the run's first steps; a copy of those steps would also match, and
-  we write the date ourselves.
-- We choose which questions to publish. You cannot see the ones we did not publish.
+From outside, nobody can check the following.
+
+- Whether we asked the AIs in private before we announced a question.
+- Whether we asked an announced question more often and kept one asking.
+- Whether we left a question out by not announcing it at all.
+
+What we do about it: our export stops when our call log holds an answer that the record does not
+show, or when an asking is older than our check that the announcement was on GitHub. We run these
+checks ourselves and could get around them, for example by cutting lines from our own log. So they
+do not prove the three points above.
+
+`verify.py` also cannot catch what we changed before we published a record:
+
+- earlier results, a note about an answer that was asked again, or a reply that did not count,
+  left out;
+- a pick changed together with its readings and the counts, an answer rewritten with its hash and
+  quotes, an answer marked as failed with new counts, or two AIs' answers swapped;
+- changed dates, labels, scores or settings, or a record made up from nothing.
+
+For an announced question it does catch another question, choice, rule or sent text. A change after
+publishing fails `verify.py` in a full clone. If we rewrote the history, the activity page would
+show a force push.
+
+Also good to know:
+
 - AIs answer differently each time. A new run can give other numbers or another ruling.
-- The hashes show that a record is consistent. They do not prove when it was made, or that we did
-  not ask more often and keep one result.
-- `verify.py` cannot catch edits that are made consistently and rehashed: a pick changed together
-  with its readings and the counts; an answer rewritten with its hash and quotes; an answer marked
-  as failed with new counts; two AIs' answers swapped; changed dates, labels, prompts, scores or
-  settings; or a record made up from nothing. Only the git history, with the times we pushed, shows
-  later changes.
-- You cannot replay our calls: the abstracts are left out, so the hash of the exact text we sent
-  cannot be checked by you.
-- The runs behind the current records did not store which private code asked. What we know from
-  our git history and logs is in one line on each record's page; for the first askings it is not known.
-  `public_source_sha256` in a record is the hash of the public source at export, which may be newer
-  than the code that asked.
+- The abstracts are left out, so you cannot check the hash of the exact text we sent.
+- The runs behind the three first records did not store which private code asked. What we know from
+  our git history and logs is in one line on each record's page; for the first askings it is not
+  known. `public_source_sha256` in a record is the hash of the public source at export, which may be
+  newer than the code that asked.
 
 ## Tests
 

@@ -20,6 +20,9 @@ class Settings:
     token_target: int
     n_graders: int
     planner_model: str = "anthropic/claude-haiku-5.5"
+    prep_check: bool = False
+    """Runs recorded before 2026-12-24 lack the key and keep their one-model steps."""
+    claim_writers: tuple[str, ...] = ()
     since_year: int = 2000
     semantic_scholar: bool = False
     papers_per_query: int = 10
