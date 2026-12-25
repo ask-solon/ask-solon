@@ -156,7 +156,7 @@ def long_date(day: date) -> str:
     return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"
 
 
-def _numbers(text: str) -> set[str]:
+def numbers(text: str) -> set[str]:
     found = (str(t).casefold() for t in _NUMBER.findall(text))
     return {_VALUES.get(t, t) for t in found}
 
@@ -171,12 +171,14 @@ def _say_problems(sheet: NewsSheet) -> list[str]:
         bad.append(f"say: {len(both.split())} words, {_SAY_WORDS[0]} to {_SAY_WORDS[1]} allowed")
     if not re.search(dated, first, re.I):
         bad.append(f"say: line 1 does not say the date, {day} {month}")
+    if sheet.say_sources and re.search(r"[.?!]\s", sheet.say[1].strip()):
+        bad.append("say: line 2 is one sentence when say_sources is given")
     if m := _AGES.search(both):
         bad.append(f"say: {m.group(0)!r} ages")
     known = " ".join((sheet.what, sheet.next, sheet.place, *(f.text for f in sheet.facts)))
     rest = re.sub(dated, " ", both, flags=re.I)
     bad += [f"say: the number {n!r} is not in the sheet"
-            for n in sorted(_numbers(rest) - _numbers(known))]  # fmt: skip
+            for n in sorted(numbers(rest) - numbers(known))]  # fmt: skip
     return bad
 
 
@@ -189,6 +191,9 @@ class NewsSheet(Frozen):
     sources: tuple[NewsSource, ...]
     what_sources: tuple[int, ...]
     next_sources: tuple[int, ...]
+    say_sources: tuple[tuple[int, ...], tuple[int, ...]] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     checked: date
     say: tuple[str, str]
     written_by: str | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
@@ -203,6 +208,7 @@ class NewsSheet(Frozen):
             raise ValueError(f"date {self.date} is after checked {self.checked}")
         cited = [("what", self.what_sources), ("next", self.next_sources)]
         cited += [(f"facts[{n}]", f.sources) for n, f in enumerate(self.facts)]
+        cited += [(f"say_sources[{n}]", own) for n, own in enumerate(self.say_sources or ())]
         for where, indexes in cited:
             if bad := [i for i in indexes if not 0 <= i < len(self.sources)]:
                 raise ValueError(f"{where}: no source {bad[0]}")
@@ -239,7 +245,10 @@ class NewsSheet(Frozen):
             "next": (self.next, self.next_sources),
             **alone,
             **{f"facts[{n}]": (f.text, f.sources) for n, f in enumerate(self.facts)},
-            **{f"say[{n}]": (line, None) for n, line in enumerate(self.say)},
+            **{
+                f"say[{n}]": (line, self.say_sources[n] if self.say_sources else None)
+                for n, line in enumerate(self.say)
+            },
         }
 
     def names(self, indexes: tuple[int, ...]) -> tuple[str, ...]:

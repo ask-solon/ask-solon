@@ -418,6 +418,9 @@ def main(
         if done["sheet_sha256"] == sha and done["outcome"] != "failed":
             print(f"this text was checked on {done['date']}: the stored result, no new check")
             return _finish(opts.sheet, raw, done)
+    if sheet.say_sources is None:
+        print("refused: a new sheet needs say_sources, the sources that say each spoken line")
+        return 2
     # Of this question: the same folder name, or a source in common.
     before = [
         c

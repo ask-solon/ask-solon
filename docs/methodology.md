@@ -155,7 +155,8 @@ writer proposed. Each record has a table of who did which step.
 AIs answer at low reasoning effort, so this is not the most each model can do.
 
 **Two rounds.** Round 1: every AI gets the neutral wording. Round 2, in other words: six AIs get
-wording A, which leads with one side, and six get wording B, which leads with the other. 24 answers.
+wording A, which gives one side's reason first, and six get wording B, which gives the other side's
+reason first. 24 answers.
 
 **Order.** From 2026-12-24 the order of the choices is balanced: in both rounds each choice comes
 first equally often, also among the AIs with wording A and among those with wording B, and no AI
@@ -171,7 +172,10 @@ the AIs read each side first, in both rounds and with each wording.
 
 **News.** A question from the news may carry a dated fact sheet. Claude, made by Anthropic and one
 of the twelve AIs, working in Claude Code, searches the news and writes it; a sheet's `written_by`
-says who wrote it when it is given. Every fact names its sources. Code checks the form of the sheet,
+says who wrote it when it is given. Every fact names its sources. A sheet written from 2026-12-25 on
+also names, for each of the two news lines a video speaks, two outlets or more; its second line is one
+sentence, the check judges each line against exactly those outlets, and it refuses a sheet without
+them. Code checks the form of the sheet,
 not whether the facts are right. From 2026-12-24, before a question from the news is posted, AIs of
 other companies, none of them Anthropic, read the text of the source pages (`scripts/news_check.py`,
 which holds their instructions): `gpt-6.1-terra` and `mistral-medium-3-5`, and

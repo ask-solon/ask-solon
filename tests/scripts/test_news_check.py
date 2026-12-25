@@ -44,6 +44,7 @@ SHEET = {
     "what_sources": [0, 1],
     "next_sources": [0, 1],
     "checked": "2026-12-16",
+    "say_sources": [[0, 1], [0, 1]],
     "say": [
         "On the fifteenth of December, the lower house passed the bill.",
         "The senate votes on the bill in a later session.",
@@ -360,3 +361,10 @@ def test_a_quote_may_be_long_but_not_half_a_page_and_each_refusal_is_named():
     assert read("there are other words on").note == "no quote is on a named page"
     assert read(" ".join(words[:6])).note == "a number of the statement is in no quote"
     assert read().note == "no quote was given"
+
+
+def test_a_new_sheet_without_say_sources_is_refused_before_any_reader(tmp_path):
+    llm = Models()
+    old = {k: v for k, v in SHEET.items() if k != "say_sources"}
+    code, *_ = _run(tmp_path, llm, sheet=old)
+    assert code == 2 and not llm.requests
