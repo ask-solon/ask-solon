@@ -273,7 +273,10 @@ def check_announced(folder, record):
     problems += [f"announcement {name}: {p}" for p in compare(record, posted)]
     if marked_unfinished(path):
         problems.append(f"announcement {name}: marked as not finished, with no later note")
-    if (url := archive_of(path)) and not re.fullmatch(ARCHIVE, url):
+    url = archive_of(path)
+    if record.get("independent_copy") not in (None, url):
+        problems.append(f"announcement {name}: the record names another copy than archive.txt")
+    if url and not re.fullmatch(ARCHIVE, url):
         problems.append(f"announcement {name}: archive.txt is not a web.archive.org address")
     return problems + times(root, name, first_asked(record))[1]
 

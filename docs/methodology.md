@@ -232,9 +232,21 @@ least 16 in all. Below that there is no result.
 **Who speaks in a video.** Code, never a model, chooses which AI speaks for a side: an AI that
 picked it, from another company than the other speakers and from another country where one exists,
 and in longer videos the one whose own main reason is written most plainly, with a draw from the run
-id for ties. Every quote shown on the screen is taken word for word from that AI's answer, which is
-in the record of the question. GPT-6.1 Terra (OpenAI) writes the short spoken versions of the
-answers, and knows the result when it does. Code writes the lines with the counts and the results.
+id for ties. In the videos that also say the other words of round 2, the reasons come from the first
+answers. If an AI gave another choice there than the most picked one, one such AI argues for it, also
+when it changed its answer later; the video then shows the change. Only without such an AI does the
+second speaker say why it could not choose, or name a drawback of the most picked choice. We
+set this order on 25 December 2026, when the answers to the first two new questions were known. It
+changes who speaks, never a count or a ruling. Every quote shown on the screen is taken word for word
+from that AI's answer, which is in the record of the question. GPT-6.1 Terra (OpenAI) writes the short
+spoken versions of the answers, and knows the result when it does. Such a video also says the two
+wordings of round 2 in a few words: the same model writes them, code lets them add no word of substance,
+and an AI of another company checks each against its own full wording, which is in the record. If it
+still objects after one new try, an AI of a third company decides; when the short words do not pass, the
+video shows the full wordings instead. Since 25 December 2026 an AI of
+another company reads each spoken reason against its quote and can object to the writer; if it still
+objects, an AI of a third company decides whether a person is warned. This is an AI reading an AI. Code writes the lines with the
+counts and the results.
 The record pages mention a call for "choosing who speaks". It belongs to an older form of the video;
 it does not choose which AI is quoted.
 
@@ -277,6 +289,21 @@ were asked; we only add dated notes beside them. Those changes hold for question
 When we chose the rule of 2026-12-21 we already knew how the AIs had picked on seven earlier test
 questions, which are not in this repository. The rule for twelve AIs was fixed before any question
 was asked with it.
+
+**Evidence prepared more than once (noted 2026-12-25).** The first seven questions of the newer method
+were prepared while that method was still being changed, on 24 and 25 December 2026. Each was posted
+with its last preparation, and none of the twelve AIs had been asked to answer it before. The earlier
+preparations are not published. The announcements did not say this; a note now stands beside each.
+
+| Question | Preparations | Last one began, 2026-12-25 UTC |
+|---|---|---|
+| Should shops be banned from ever selling tobacco to anyone born after 2008? | 11 | 04:12 |
+| Should every country offer its people a digital ID on their phone? | 6 | 04:12 |
+| Should the retirement age go up? | 6 | 04:24 |
+| Should companies pay a tax when AI replaces workers? | 6 | 04:24 |
+| Should police use live face recognition in public? | 12 | 04:24 |
+| Should governments give parents extra money for having more children? | 6 | 04:12 |
+| Should very rich people pay a yearly tax on their wealth? | 8 | 04:12 |
 
 ## 6. Questions asked again
 

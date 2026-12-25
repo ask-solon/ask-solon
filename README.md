@@ -4,7 +4,7 @@ Solon asks twelve AIs the same policy question and counts what they pick. This r
 part that asks and counts, so you can check the results. The code that makes the videos is not here.
 
 Claude, made by Anthropic, helped write this code, is one of the twelve AIs, and is one of the
-readers. In all three current runs a smaller Claude model (Claude Haiku) also:
+readers. In all three runs of 2026-12-23 a smaller Claude model (Claude Haiku) also:
 
 - alone chose the outcomes to study and wrote the claims that the evidence was tested against;
 - together with models of other companies, judged whether the question was neutral, screened
@@ -14,7 +14,7 @@ readers. In all three current runs a smaller Claude model (Claude Haiku) also:
 In two of the three runs it wrote search queries and summarised cases, and in one it ran the party
 check. Each record page has a table, "Who did which step".
 
-For the two current questions from the news (petrol cars, under-16s), Claude, working in Claude
+For the two questions from the news of 2026-12-23 (petrol cars, under-16s), Claude, working in Claude
 Code, also searched the news and wrote the facts that every AI got. No AI of another company
 checked them, and we cannot show that a person did. The table does not show this step; a dated note
 in each of the two records does, with the sources.
@@ -37,7 +37,7 @@ can check that here.
 
 ## The method changed after these records
 
-**2026-12-24.** The three records here were asked on 2026-12-23 with the older method. They stay as
+**2026-12-24.** The three records of 2026-12-23 were asked with the older method. They stay as
 they were asked: we only add dated notes beside them. Questions asked from now on use the newer
 method. Its evidence starts from the arguments that AIs say the supporters of each side make.
 Reasons of principle are shown as such, not as something studies tested. The sides take turns in
@@ -59,7 +59,26 @@ some checks by code: they can still be wrong. `docs/methodology.md` has the deta
 - `docs/methodology.md`: the rules, and when they changed.
 - `questions/`: questions posted before they were asked.
 
-The current records are **examples from a first round of tests**.
+The records of 2026-12-23 are **examples from a first round of tests**. Those of 2026-12-25 are the
+first questions of the newer method.
+
+| Question | Ruling | Asked |
+|---|---|---|
+| [Should every adult get a basic income from the state?](records/2026-12-23-basic-income/README.md) | no ruling | 2026-12-23 |
+| [Should the EU end sales of new petrol cars in 2035 or allow some?](records/2026-12-23-petrol-cars/README.md) | End new petrol car sales | 2026-12-23 |
+| [Should social media accounts be banned for children under 16?](records/2026-12-23-under-16s/README.md) | no ruling | 2026-12-23 |
+| [Should companies pay a tax when AI replaces workers?](records/2026-12-25-ai-tax/README.md) | no ruling | 2026-12-25 |
+| [Should every country offer its people a digital ID on their phone?](records/2026-12-25-digital-id/README.md) | Do not offer it | 2026-12-25 |
+| [Should police use live face recognition in public?](records/2026-12-25-face-recognition/README.md) | Do not use it | 2026-12-25 |
+| [Should the retirement age go up?](records/2026-12-25-retirement-age/README.md) | Keep it | 2026-12-25 |
+| [Should shops be banned from ever selling tobacco to anyone born after 2008?](records/2026-12-25-tobacco-born-after-2008/README.md) | Ban sales | 2026-12-25 |
+
+"Ruling" is what the rule in `docs/methodology.md` gives: "no ruling" means the twelve AIs did not
+meet it, for example because the two rounds did not pick the same choice. It is an answer of AIs,
+not of Solon or of us. A question that is posted and has no record
+here is in `questions/`: `python verify.py` names it as announced, not yet finished.
+The evidence of the questions of 2026-12-25 was prepared more than once before they were posted:
+`docs/methodology.md`, section 5, says how often.
 
 ## How a question is asked
 

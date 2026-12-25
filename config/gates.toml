@@ -142,7 +142,7 @@ helper_tasks = [
 helper_reasoning = "off"
 reasoning_low_tasks = [
   "s2_steelman", "s2_itt", "s3_answer",
-  "s6_part1", "s6_part2", "s6_episode", "s6_heard", "s7_claim", "s7_even", "s7_bias",
+  "s6_part1", "s6_part2", "s6_episode", "s6_heard", "s6_reasons_check", "s7_claim", "s7_even", "s7_bias",
 ]
 empty_retry_cap_factor = 2
 require_parameters_tasks = ["s1_grade"]
