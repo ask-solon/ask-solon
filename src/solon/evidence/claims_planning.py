@@ -18,8 +18,11 @@ from typing import Any
 
 from solon.core.adapter_mode import LIVE
 from solon.core.contracts.s00_framing import S0Framing
+from solon.core.contracts.s01_evidence import Arguments
 from solon.core.contracts.topic import Criterion
+from solon.core.ids import question_number
 from solon.core.stage import StageContext, StageError
+from solon.evidence.arguments import claim_plan, named_arguments
 from solon.evidence.claim_budget import Problem
 from solon.evidence.claim_cache import CACHE_ENV as CLAIM_CACHE_ENV
 from solon.evidence.claim_cache import PIN_ENV as CLAIMS_PIN_ENV
@@ -75,6 +78,7 @@ class ClaimsPlanning:
     flags: list[str]
     status_quo: str | None
     claims_replanned: bool
+    arguments: Arguments | None = None
     dropped_claims: tuple[Failed, ...] = ()
     search_outcomes: tuple[tuple[str, str], ...]
 
@@ -101,6 +105,8 @@ class ClaimsPlanning:
         plan = self._pinned_plan(option_ids)
         if plan is not None:
             plan = self._checked(plan)  # nobody wrote it today, but a company still checks it
+        elif self.prep is not None and self.cfg.argument_writers:
+            plan = self._argued_plan(self.prep)
         if plan is None and cache is not None:
             plan = cache.load(self.topic_id, option_ids, frame)
             if plan is not None:
@@ -118,6 +124,24 @@ class ClaimsPlanning:
         self.claims_replanned = plan.replanned
         self.search_outcomes = plan.search
         return list(plan.outcomes), list(plan.claims)
+
+    def _argued_plan(self, prep: PrepRoster) -> ClaimPlan:
+        """The claims are the fact arguments of each side (``arguments``). They are not planned
+        again when strong studies fit none: a study must not change what people argue."""
+        turn = question_number(self.topic_id) % 2  # whose list goes first when two places tie
+        writers = (*self.cfg.argument_writers[turn:], *self.cfg.argument_writers[:turn])
+        self.arguments = named_arguments(
+            self.ctx, writers, self.s0, self.flags, plain=self.cfg.plain_words
+        )
+        plan = claim_plan(
+            self.ctx,
+            prep.claims,
+            self.s0,
+            self.arguments,
+            self.flags,
+            studies=self.cfg.argument_studies,
+        )
+        return replace(plan, replanned=True)
 
     def _new_plan(self, context: str) -> ClaimPlan | None:
         """``_ask_claims``, then another company's additions (``claims_check``, ``prep_check``)."""

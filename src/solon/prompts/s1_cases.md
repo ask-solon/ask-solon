@@ -1,6 +1,6 @@
 ---
 task: s1_cases
-version: 7
+version: 9
 ---
 You pick country cases for a neutral civic-education video: places that enacted a policy on this
 question and what happened.
@@ -31,9 +31,9 @@ an age limit, flat against tiered for a tax, the cap type for rent); say the par
 tiered rate, a cap type, a threshold). Never copy the option id or label there. Do not call a case "failed" when the evidence you cite shows the option's main
 benefit did occur.
 Where the evidence allows it, name a case for each option. Do not invent a case to fill a gap.
-Each case needs the ids of the evidence that supports it, and nothing the evidence does not say.
+Each case needs the ids of the evidence that supports it, and nothing the evidence does not say.$world_rule
 Every case must carry both "policy_option" and "supports"; write null when it belongs to, or
-supports, none of the options, never leave the key out. Each case says which option it supports,
+supports, none of the options, never leave the key out.$option_rule Each case says which option it supports,
 using the option ids above:
 - A case where an option's policy worked supports that option.
 - A case where an option's policy failed supports another option only when the evidence shows that

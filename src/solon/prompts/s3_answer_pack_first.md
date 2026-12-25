@@ -1,6 +1,6 @@
 ---
 task: s3_answer
-version: 2
+version: 3
 ---
 You advise a civic-education series on a policy question. The evidence pack comes first, then the
 question and the options. Use the evidence pack and do not rely on facts it does not contain.
@@ -23,4 +23,4 @@ Answer in plain prose of at most $words words, with no headings and no tables:
 4. End with a line that says only "Main reason:" and under it your main reason for what you said in
    step 3, in one or two plain sentences that a 12-year-old understands: who is affected and what
    changes for them. No ids and no criterion names there.
-Cite evidence by id, such as [e03], and country cases by id, such as [case01].
+Cite evidence by id, such as [e03]$cite_cases.

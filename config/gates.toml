@@ -55,6 +55,12 @@ pack_tokens_target = 13000
 planner_model = "anthropic/claude-haiku-5.5"   # the s1_outcomes planner (and its re-asks), fixed; it no longer rotates with the run-id date. Everything else keeps the date-hashed helper
 prep_check = true                 # 2026-12-24: claims, queries and cases each have a writer and a checker of two companies, the roles shared out by the question id (evidence/prep.py). Runs recorded without this key keep planner_model and one model per step
 claim_writers = ["anthropic/claude-haiku-5.5", "deepseek/deepseek-v4-flash"]   # who writes the claims, in turn by question id. Trial of 2026-12-24 (two questions, two tries each): deepseek-v4-flash gave usable plans, upstage/solar-pro4 failed 4 of 4, so it neither writes nor checks claims (evidence/prep.py). mistral-small: poor plans on all three topics of 2026-11-14
+argument_writers = ["openai/gpt-6.1-terra", "deepseek/deepseek-v4-flash"]   # 2026-12-24: the claims come from the arguments each side really makes. These two name them, a third company says which are the same, code ranks and keeps the same number for every option; arguments of principle stand in the pack without a search (evidence/arguments.py). A look at one or two questions: mistral-small named weak and wrong ones; claude-fable-5.2 and gemini-4-carbon looked about as good as gpt-6.1-terra at 10 to 25 times the price. Runs recorded without this key plan claims from what can be measured
+plain_words = true                # since 2026-12-24: S1's own lines call nothing the only, first or largest in the world (evidence/world_claims.py); the arguments do not exaggerate
+argument_studies = true           # since 2026-12-24: what the readers say a study measured decides which studies stand under an argument, and the pack says how sure they are (evidence/argument_studies.py); grader_keys is then not read
+claim_words = true                # since 2026-12-25: the readers compare a study with the argument's own words, not with the plan's outcome and unit (evidence/argument_studies.py CLAIM_RULE; measured with scripts/reader_check.py)
+country_cases = false             # since 2026-12-25: no list of countries that tried an option. Those were short summaries by small models of studies already in the pack, and five of the seven lists read had mistakes. Runs recorded without this key looked for them
+one_study = true                  # since 2026-12-25: a data deposit, policy brief or working paper of a study already in the pack does not count again (evidence/one_study.py)
 n_graders = 2                     # the lower GRADE wins
 since_year = 2000                 # papers and statistics start here; recency is only a tie-breaker
 recency_full_years = 5            # recency is 1.0 up to this age ...
@@ -91,6 +97,10 @@ itt_max_side_diff = 1
 max_rewrites = 2
 steelman_words_min = 45           # "about 60 words" (steelman_60w)
 steelman_words_max = 80
+require_sources = 1              # since 2026-12-24 the reply schema requires evidence_ids, as the code check always did (panel/s02_positions.py CitedSteelmanReply)
+plain_words = 1                  # since 2026-12-24 a case does not exaggerate, and the judge shows each argument with at least four words of its own
+strict_text = 1                  # since 2026-12-25 a case names no id of the pack, a writer of another company takes over after two refused drafts, and a case that still leaves out an argument or adds a fact stops the question
+certainty_words = 1              # since 2026-12-24 a case says each argument no more surely than its studies are: below moderate "may", "suggests" or "we expect" (panel/certainty_words.py)
 
 [s3_panel]
 temperature = 0.7
@@ -102,6 +112,7 @@ answer_max_tokens = 4000          # ~450 visible (300 words) + reasoning room at
 claims_max = 5                    # claims kept per extraction
 pick_quote_chars = 200            # longest quote a pick reader may copy
 balanced_order = true             # since 2026-12-24, panels with seats: under each wording every option comes first equally often (panel/s03_panel.py seat_places)
+turned_sides = true               # since 2026-12-24, panels with seats: the grade line and the arguments in the pack follow the order of the options (core/sides.py)
 
 [s4_aggregate]
 dispersion_flag_above = 1.0       # D_o > this -> regionally_contested
@@ -126,11 +137,12 @@ default_max_tokens = 8000
 helper_tasks = [
   "s1_queries", "s1_cases", "s1_stats_screen", "s1_screen", "s1_grade", "s3_extract", "s3_pick",
   "s1_claims_check", "s1_queries_check", "s1_cases_check", "s0_options_check",
+  "s6_heard_check",
 ]
 helper_reasoning = "off"
 reasoning_low_tasks = [
   "s2_steelman", "s2_itt", "s3_answer",
-  "s6_part1", "s6_part2", "s6_episode", "s7_claim", "s7_even", "s7_bias",
+  "s6_part1", "s6_part2", "s6_episode", "s6_heard", "s7_claim", "s7_even", "s7_bias",
 ]
 empty_retry_cap_factor = 2
 require_parameters_tasks = ["s1_grade"]

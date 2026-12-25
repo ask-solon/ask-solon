@@ -24,6 +24,7 @@ CANONICAL = frozenset(
         "cohort",
         "cross_sectional",
         "modelling",
+        "measurement",
         "cost_accounting",
         "case_study",
         "qualitative",

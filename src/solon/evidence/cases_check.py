@@ -30,20 +30,34 @@ PROMPT_ID = "s1_cases_check"
 MAX_ADDED = 2
 
 
+def _none_word(value: object) -> object:
+    return None if str(value).strip().lower() in ("", "none", "null") else value
+
+
 class Reading(Reply):
     case: str
     fair: bool
     outcome: CaseOutcome
     supports: str | None = None
 
-    @field_validator("supports", mode="before")
-    @classmethod
-    def _none(cls, value: object) -> object:
-        return None if str(value).strip().lower() in ("", "none", "null") else value
+    _none = field_validator("supports", mode="before")(_none_word)
+
+
+class OptionReading(Reading):
+    """With ``argument_studies``: the option the measure is an example of."""
+
+    option: str | None
+
+    _no_option = field_validator("option", mode="before")(_none_word)
 
 
 class CasesCheckReply(Reply):
     readings: tuple[Reading, ...] = ()
+    missing: tuple[CaseEntry, ...] = ()
+
+
+class OptionsCheckReply(Reply):
+    readings: tuple[OptionReading, ...] = ()
     missing: tuple[CaseEntry, ...] = ()
 
 
@@ -54,9 +68,19 @@ def _line(key: str, e: CaseEntry) -> str:
     )
 
 
+def no_example(entry: CaseEntry, reading: Reading) -> bool:
+    """Writer and checker both see an example of no option. One alone is not enough: a checker
+    called a sales ban for teenagers no example of a sales ban for a generation."""
+    return (
+        isinstance(reading, OptionReading)
+        and reading.option is None
+        and entry.policy_option is None
+    )
+
+
 def settled(entry: CaseEntry, reading: Reading) -> CaseEntry | None:
     """The case after both readings (rule above); None when it is left out."""
-    if not reading.fair:
+    if not reading.fair or no_example(entry, reading):
         return None
     if reading.outcome != entry.outcome:
         unsure = CaseOutcome.UNCLEAR in (reading.outcome, entry.outcome)
@@ -77,16 +101,21 @@ def second_look(
     problem: Callable[[Sequence[CaseEntry]], str | None],
     same: Callable[[CaseEntry, CaseEntry], bool],
     flags: list[str],
+    studies: bool = False,
 ) -> list[CaseEntry]:
     """``entries`` as two companies read them, then the checker's own (flags
     ``cases_checked:<added>``, ``case_disputed:<country>``, ``cases_unchecked``). ``values`` holds
     the question, the options and the evidence; ``problem`` is the check every case
-    must pass, ``same`` says whether two entries are one case."""
+    must pass, ``same`` says whether two entries are one case. With ``studies`` a case that is no
+    example of an option for writer and reader goes (``case_dropped:no_option:<country>``)."""
+    model = OptionsCheckReply if studies else CasesCheckReply
 
-    def read(step: Step, listed: Sequence[CaseEntry], may_add: int) -> CasesCheckReply | None:
+    def read(
+        step: Step, listed: Sequence[CaseEntry], may_add: int
+    ) -> CasesCheckReply | OptionsCheckReply | None:
         keys = [f"c{n}" for n in range(1, len(listed) + 1)]
 
-        def check(reply: CasesCheckReply) -> str | None:
+        def check(reply: CasesCheckReply | OptionsCheckReply) -> str | None:
             unread = sorted(set(keys) - {r.case for r in reply.readings})
             if unread:
                 return f"give a reading for every listed case; missing: {unread}"
@@ -94,14 +123,18 @@ def second_look(
 
         lines = [_line(k, e) for k, e in zip(keys, listed, strict=True)]
         asked = {**values, "cases": "\n".join(lines) or "(none)", "max_added": may_add}
-        return ask_checker(ctx, PROMPT_ID, asked, step, CasesCheckReply, flags=flags, check=check)
+        return ask_checker(ctx, PROMPT_ID, asked, step, model, flags=flags, check=check)
 
-    def both(listed: Sequence[CaseEntry], reply: CasesCheckReply) -> list[CaseEntry]:
+    def both(
+        listed: Sequence[CaseEntry], reply: CasesCheckReply | OptionsCheckReply
+    ) -> list[CaseEntry]:
         by_key = {r.case: r for r in reversed(reply.readings)}
         out: list[CaseEntry] = []
         for n, entry in enumerate(listed, start=1):
-            seen = settled(entry, by_key[f"c{n}"])
-            if seen is not entry:
+            seen = settled(entry, reading := by_key[f"c{n}"])
+            if no_example(entry, reading):
+                flags.append(f"case_dropped:no_option:{entry.country}")
+            elif seen is not entry:
                 flags.append(f"case_disputed:{entry.country}")
             if seen is not None:
                 out.append(seen)

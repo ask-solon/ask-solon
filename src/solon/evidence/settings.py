@@ -23,6 +23,23 @@ class Settings:
     prep_check: bool = False
     """Runs recorded before 2026-12-24 lack the key and keep their one-model steps."""
     claim_writers: tuple[str, ...] = ()
+    argument_writers: tuple[str, ...] = ()
+    """Models of two companies that name the arguments each side makes; the claims come from those
+    (``arguments``, needs ``prep_check``). Empty in runs recorded before 2026-12-24."""
+    plain_words: bool = False
+    """S1's own lines call nothing the only, first or largest in the world (``world_claims``), and
+    the arguments do not exaggerate. Runs recorded before 2026-12-24 lack the key."""
+    argument_studies: bool = False
+    """What the readers say a study measured decides which studies stand under an argument, and the
+    pack says how sure they are (``argument_studies.py``). Older runs lack the key."""
+    claim_words: bool = False
+    """The readers compare a study with the argument's own words, not with the plan's outcome and
+    unit (``argument_studies.CLAIM_RULE``, needs ``argument_studies``). Older runs lack the key."""
+    country_cases: bool = True
+    """Models name countries that tried an option. Off for new questions since 2026-12-25: these
+    were short summaries by small models of studies already in the pack, with mistakes in them."""
+    one_study: bool = False
+    """A study under several titles counts once (``one_study.py``). Older runs lack the key."""
     since_year: int = 2000
     semantic_scholar: bool = False
     papers_per_query: int = 10
@@ -133,6 +150,7 @@ class Settings:
             population=self.body_outcome_population,
             policy_nouns=self.body_intervention_nouns,
             r3_min_dissents=self.body_r3_min_dissents,
+            by_readers=self.argument_studies,
         )
 
     @classmethod

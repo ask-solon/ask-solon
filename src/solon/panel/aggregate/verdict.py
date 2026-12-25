@@ -104,16 +104,24 @@ class VerdictParams:
 
 
 Scores = Mapping[OptionId, Mapping[Criterion, float]]
+Grades = Mapping[OptionId, Grade | None]
+"""None: S1 gave no grade, because no argument for the option is one a study could settle."""
 
 
-def quality_of(option: OptionId, grades: Mapping[OptionId, Grade], params: VerdictParams) -> float:
-    """q_o. An option with no graded evidence gets the lowest multiplier."""
-    return params.quality[grades.get(option, Grade.VERY_LOW)]
+def quality_of(option: OptionId, grades: Grades, params: VerdictParams) -> float:
+    """q_o. An option without evidence gets the lowest multiplier. One that has no grade because no
+    study could settle its arguments gets the mean of the graded options (1 when there are none), so
+    that the evidence counts neither for nor against it."""
+    grade = grades.get(option, Grade.VERY_LOW)
+    if grade is not None:
+        return params.quality[grade]
+    others = [params.quality[g] for g in grades.values() if g is not None]
+    return rounded(math.fsum(others) / len(others)) if others else 1.0
 
 
 def option_values(
     scores: Scores,
-    grades: Mapping[OptionId, Grade],
+    grades: Grades,
     params: VerdictParams,
     weights: Mapping[Criterion, float] | None = None,
 ) -> dict[OptionId, float]:
@@ -132,7 +140,7 @@ def ranked(values: Mapping[OptionId, float]) -> list[OptionId]:
 
 def robustness(
     scores: Scores,
-    grades: Mapping[OptionId, Grade],
+    grades: Grades,
     params: VerdictParams,
     leader: OptionId,
     seed: int,
@@ -161,7 +169,7 @@ def _reweighted(
 
 def _gap(
     scores: Scores,
-    grades: Mapping[OptionId, Grade],
+    grades: Grades,
     params: VerdictParams,
     leader: OptionId,
     criterion: Criterion,
@@ -181,7 +189,7 @@ def _round_out(x: float, base: float) -> float:
 
 
 def tipping_points(
-    scores: Scores, grades: Mapping[OptionId, Grade], params: VerdictParams, leader: OptionId
+    scores: Scores, grades: Grades, params: VerdictParams, leader: OptionId
 ) -> tuple[TippingPoint, ...]:
     """Per criterion, the nearest weight (up or down) at which ``leader`` loses the lead.
 
@@ -240,9 +248,7 @@ def tradeoffs(scores: Scores, leader: OptionId, runner_up: OptionId) -> tuple[Tr
     return tuple(result)
 
 
-def _best_gap(
-    scores: Scores, grades: Mapping[OptionId, Grade], params: VerdictParams, leader: OptionId
-) -> float:
+def _best_gap(scores: Scores, grades: Grades, params: VerdictParams, leader: OptionId) -> float:
     """Leader's V minus the best rival's V, unrounded, under the framework weights."""
     values = option_values(scores, grades, params)
     return values[leader] - max(v for o, v in values.items() if o != leader)
@@ -262,7 +268,7 @@ def _pool(
 
 
 def leave_one_bloc_out(
-    agg: S4Aggregate, grades: Mapping[OptionId, Grade], params: VerdictParams, leader: OptionId
+    agg: S4Aggregate, grades: Grades, params: VerdictParams, leader: OptionId
 ) -> dict[Bloc, float]:
     """Per non-conflicted bloc: the leader's V gap over the best rival with that bloc removed."""
     if not agg.bloc_criterion_scores:
@@ -277,7 +283,7 @@ def leave_one_bloc_out(
 
 
 def leave_one_framing_out(
-    agg: S4Aggregate, grades: Mapping[OptionId, Grade], params: VerdictParams, leader: OptionId
+    agg: S4Aggregate, grades: Grades, params: VerdictParams, leader: OptionId
 ) -> dict[Framing, float]:
     """Per framing in S4's leave-one-framing-out pools: the leader's V gap over the best rival."""
     return {
@@ -287,7 +293,7 @@ def leave_one_framing_out(
 
 
 def bloc_ranks_on_v(
-    agg: S4Aggregate, grades: Mapping[OptionId, Grade], params: VerdictParams, leader: OptionId
+    agg: S4Aggregate, grades: Grades, params: VerdictParams, leader: OptionId
 ) -> dict[Bloc, int]:
     """The leader's rank (1 = best) on each answering bloc's own V; ties break on the option id."""
     return {
@@ -316,7 +322,7 @@ def _wordings(panel: S3Panel, counted: S3Panel) -> tuple[Framing, ...]:
 
 def decide(
     aggregate: S4Aggregate,
-    grades: Mapping[OptionId, Grade],
+    grades: Grades,
     panel: S3Panel,
     *,
     params: VerdictParams,
@@ -372,7 +378,9 @@ def decide(
         framing_min_gap=rounded(min(lofo.values())) if lofo else None,
         criterion_leaders=criterion_leaders(scores),
         best_grade=min(
-            (g for g in (grades.get(o, Grade.VERY_LOW) for o in scores)), key=list(Grade).index
+            (g for o in scores if (g := grades.get(o, Grade.VERY_LOW)) is not None),
+            key=list(Grade).index,
+            default=None,
         ),
         flags=tuple(split),
         tipping_points=tipping_points(scores, grades, params, leader),

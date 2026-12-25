@@ -20,6 +20,8 @@ class GateSettings(Protocol):
     def token_target(self) -> int: ...
     @property
     def claim_coverage_min(self) -> float: ...
+    @property
+    def country_cases(self) -> bool: ...
 
 
 def with_gaps(
@@ -61,7 +63,7 @@ def stage_gates(
                    threshold=cfg.thin_min_items),
         GateResult(name="s1_option_coverage", passed=weakest >= cfg.thin_min_per_option,
                    value=weakest, threshold=cfg.thin_min_per_option),
-        cases_gate(thin_cases, coverage.cases, len(kept_ids)),
+        *((cases_gate(thin_cases, coverage.cases, len(kept_ids)),) if cfg.country_cases else ()),
         GateResult(name="s1_pack_tokens", passed=tokens <= cfg.token_target, value=tokens,
                    threshold=cfg.token_target),
         *((claim_gate,) if claim_gate else ()),

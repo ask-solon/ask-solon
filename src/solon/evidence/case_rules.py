@@ -82,11 +82,11 @@ def is_not_policy(policy: str, instrument: str = "unknown") -> bool:
 
 _ATTITUDE = re.compile(
     r"\b(attitudes?|perceptions?|opinions?|public support|perspectives?|willingness|"
-    r"acceptability|preferences?)\b",
+    r"acceptability|acceptance|preferences?)\b",
     re.I,
 )
 _SURVEY = re.compile(
-    r"\b(surveys?|questionnaires?|polls?|interviews?|focus groups?|respondents)\b", re.I
+    r"\b(survey(?:s|ed)?|questionnaires?|polls?|interviews?|focus groups?|respondents)\b", re.I
 )
 _NOT_YET = re.compile(
     r"\b(?:(?:has|have|had) not yet (?:\w+ )?|not yet (?:been )?)"

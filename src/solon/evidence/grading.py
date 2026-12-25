@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol, cast
 
 from solon.core.contracts.s00_framing import Option, SubQuestion
@@ -27,6 +27,7 @@ from solon.core.contracts.s01_evidence import (
     Evaluates,
     EvidenceItem,
     EvidenceKind,
+    Fit,
     Indirectness,
     Stance,
     StanceVote,
@@ -35,9 +36,10 @@ from solon.core.contracts.s01_evidence import StatSeries as ContractSeries
 from solon.core.contracts.topic import Grade
 from solon.core.hashing import bytes_sha256
 from solon.core.stage import StageContext
+from solon.evidence.argument_studies import grade_texts, without_a_policy
 from solon.evidence.claim_coverage import option_line
 from solon.evidence.designs import design_raw_of, normalise_design
-from solon.evidence.grade_fields import ClaimCard, claims_block, tags_line
+from solon.evidence.grade_fields import ClaimCard, MergedFields, claims_block, tags_line
 from solon.evidence.grade_roster import GRADE_EXCLUDED_VENDORS
 from solon.evidence.grade_schema import (  # noqa: F401  (GradeReply re-exported)
     DEFAULT_DESIGN,
@@ -121,6 +123,8 @@ class Graded:
     """the graders' most conservative reading per reform option (empty for a v3 reply)."""
     measures: Mapping[str, bool] = field(default_factory=dict)
     """per claim, whether every grader that judged it says the item measures its outcome."""
+    fits: Mapping[str, Fit] = field(default_factory=dict)
+    """``argument_studies``: per claim, how close what it measured is to the claim's outcome."""
 
 
 def batches[T](seq: Sequence[T], size: int) -> Iterator[Sequence[T]]:
@@ -458,6 +462,27 @@ def merge_grades(entries: Sequence[GradeEntry]) -> GradeEntry:
     )
 
 
+def design_read(design: str, read: MergedFields) -> str:
+    """``argument_studies``: a source without a design, because no literal quote for it was found,
+    is a measurement when every reader says that it counted what a claim is about."""
+    unnamed = design in (UNCLEAR_DESIGN, DEFAULT_DESIGN, "other")
+    return "measurement" if unnamed and read.counted_by_all() else design
+
+
+def said_by_readers(s: Scored, read: MergedFields) -> Scored:
+    """``argument_studies``: what a study says about a claim comes from the readers who wrote down
+    what it measured, not from the first screen."""
+    found = read.findings()
+    if not found:
+        return s
+    status = {k: "agreed" if one else "tiebreak" for k, (_, one) in found.items()}
+    return replace(
+        s,
+        claim_findings={**s.claim_findings, **{k: f for k, (f, _) in found.items()}},
+        claim_status={**s.claim_status, **status},
+    )
+
+
 def _other_vendors(graders: Sequence[Judge], judge: Judge) -> frozenset[str]:
     """, D43l: the vendors of the other graders, and the excluded ones (mistral): ``judge``'s
     fallback may not land there. The tie-breaker is not listed: with three models left it is the
@@ -477,6 +502,8 @@ def grade(
     claims: Sequence[ClaimCard] = (),
     status_quo: str | None = None,
     tiebreaker: Judge | None = None,
+    studies: bool = False,
+    claim_words: bool = False,
 ) -> tuple[tuple[Graded, ...], tuple[str, ...]]:
     """Grade every kept source with every grader; the lower GRADE wins.
 
@@ -487,7 +514,8 @@ def grade(
     vote (D43c); splits across the key line go to ``tiebreaker`` (D43d, ``grade_votes``); flags
     ``grade_disagree:<field>:<n>`` count split entries. D43f: a refused or failed call (not a
     bad reply, which is retried in halves) is flagged ``grader_refused:<model>:<first ref>`` and
-    the other graders' readings carry on, as single."""
+    the other graders' readings carry on, as single. ``studies``: the prompt texts of
+    ``argument_studies``; ``claim_words``: those that compare with the argument's own words."""
     option_text = "\n".join(f"- {o.option_id}: {o.label}" for o in options) or "(none)"
     reform = tuple(o.option_id for o in options if o.option_id != status_quo)
     card_ids = tuple(c.claim_id for c in claims)
@@ -505,6 +533,7 @@ def grade(
             "reform": ", ".join(ask.reform) or "(none)",
             "claims": claims_block(claims, tagged),
             "candidates": "\n".join(line for row in rows for line in row if line),
+            **grade_texts(studies, claim_words),
         }
 
     unknown: Counter[str] = Counter()
@@ -516,7 +545,7 @@ def grade(
         try:
             reply = ask_utility(
                 ctx, "s1_grade", values(ask), judge.model_id,
-                grade_reply_model(), flags=flags,
+                grade_reply_model(studies, claim_words), flags=flags,
                 exclude_vendors=_other_vendors(graders, judge),
                 check=lambda r: _refs_check(refs, [g.ref for g in r.grades]), **extra,
             )  # fmt: skip
@@ -530,6 +559,8 @@ def grade(
         for e in reply.grades:
             e, dropped = drop_unknown_ids(e, *ask.asked(by_ref[e.ref]))
             unknown[judge.model_id] += dropped
+            if studies:
+                e = e.model_copy(update={"evaluates": without_a_policy(e.design, e.evaluates)})
             out.append(check_design(e, by_ref[e.ref].text, by_ref[e.ref].pub_types))
         return tuple(out)
 
@@ -585,9 +616,11 @@ def grade(
         none_split += v4.none_split
         graded.append(
             Graded(
-                s, m.grade, m.design, m.sms, m.effect, m.ci, m.n, m.jurisdiction, m.funder_coi,
-                m.finding_summary, m.design_quote, m.design_source, m.indirectness, m.coi,
-                v4.evaluates, v4.measures,
+                said_by_readers(s, v4), m.grade, design_read(m.design, v4), m.sms, m.effect,
+                m.ci, m.n, m.jurisdiction, m.funder_coi, m.finding_summary, m.design_quote,
+                m.design_source, m.indirectness, m.coi,
+                without_a_policy(m.design, v4.evaluates) if studies else v4.evaluates,
+                v4.measures, v4.fits(),
             )
         )  # fmt: skip
     if single:
@@ -694,6 +727,7 @@ def build_items(
                 coi=g.coi,
                 evaluates=dict(g.evaluates),
                 measures=dict(g.measures),
+                fits=dict(g.fits),
                 finding_summary=summary,
                 chunk_text=chunk,
                 venue=c.venue,

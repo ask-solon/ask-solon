@@ -19,18 +19,36 @@ Code, also searched the news and wrote the facts that every AI got. No AI of ano
 checked them, and we cannot show that a person did. The table does not show this step; a dated note
 in each of the two records does, with the sources.
 
-For questions asked from 2026-12-24, Claude Haiku or a DeepSeek model writes the claims, picked by
-the question id, and a model of another company checks them; the search queries and the cases are
-written and checked the same way. So Claude Haiku always has at least 2 of the 14 roles in preparing the evidence, and at most 4. For a
-question from the news, Claude still searches the news and writes the facts, unless the sheet names
-another writer. From 2026-12-24 AIs of other companies can check those facts against the source
-pages before the question is posted (`scripts/news_check.py`); the announcement says whether that
-was done, and names them. A sheet without a check is announced as unchecked. A check cannot tell
-whether a source is right.
-`docs/methodology.md`, section 1, has the roles, the limits and when a question stops.
+For questions asked from 2026-12-24, models of OpenAI and DeepSeek name the arguments of each side
+and a Claude model says which are the same. If one of them gives no usable reply, a small model of
+another company stands in, and the record says who. Claude Haiku or a DeepSeek model, picked by the
+question id, writes what to search for each argument; no second model checks that. The further
+search queries are written by one company and checked by another. Claude Haiku always
+has at least 2 of the 11 roles shared out in preparing the evidence, and at most 4. For a question
+from the news, Claude still searches the news and writes the facts, unless the sheet names another
+writer. From 2026-12-24 AIs of other companies can check those facts against the source pages before
+the question is posted (`scripts/news_check.py`); the announcement says whether that was done, and
+names them. A sheet without a check is announced as unchecked. A check cannot tell whether a source
+is right. `docs/methodology.md`, section 1, has the roles, the limits and when a question stops.
 
-In an asking every AI gets the same evidence and the same rule (only the order of
-the options, and in round 2 the wording, differ by design), and you can check that here.
+In an asking every AI gets the same evidence and the same rule (by design, only the order of the
+options, with it the order of the sides in the evidence, and in round 2 the wording differ), and you
+can check that here.
+
+## The method changed after these records
+
+**2026-12-24.** The three records here were asked on 2026-12-23 with the older method. They stay as
+they were asked: we only add dated notes beside them. Questions asked from now on use the newer
+method. Its evidence starts from the arguments that AIs say the supporters of each side make.
+Reasons of principle are shown as such, not as something studies tested. The sides take turns in
+being read first. A study counts for an argument only when the AIs reading it say it measured that
+argument or something close, which counts for less. A search that failed is not shown as "no study
+was found". New questions have no list of country cases (since 2026-12-25). A case for a side that
+sounds surer than its studies is written again; one that still does after two tries goes on and is
+marked in the record. Since 2026-12-25 the AIs that read the studies compare them with the
+argument's own words, and we measure how often they are right. A text for a side that still leaves
+out one of its arguments or adds a fact stops the question. These are rules that AIs apply, with
+some checks by code: they can still be wrong. `docs/methodology.md` has the details.
 
 ## What is here
 
@@ -64,7 +82,7 @@ A question asked again keeps its first answers in the record, under `earlier_res
 Each question is posted in `questions/` before any of the twelve AIs is asked for its answer
 (other AIs prepare the question first): the full text each wording is sent as, the choices, the
 evidence, the news and the rule. `verify.py` compares that text with the text in the record; only
-the order of the choices may differ, and paper abstracts are left out of both. The three first
+the order of the choices may differ (and with it the order of the sides in the evidence), and paper abstracts are left out of both. The three first
 examples were asked before we began this.
 
 **When was it posted?** A commit date alone proves nothing, because our own computer sets it. The

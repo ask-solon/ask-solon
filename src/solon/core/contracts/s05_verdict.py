@@ -111,7 +111,7 @@ class S5Verdict(Envelope):
     these gaps are reported numbers: none of them decides the verdict.
     ``criterion_leaders[c]`` is the option with the top pooled S4 score on criterion c (``None`` on
     a tie). ``best_grade`` is the highest GRADE certainty of any option; ``very_low`` means the
-    evidence is weak whatever the result.
+    evidence is weak whatever the result, ``None`` that no option has a grade.
     """
 
     stage: str = STAGE_KEY
@@ -131,14 +131,15 @@ class S5Verdict(Envelope):
     lobo_gaps: dict[Bloc, float] = Field(default_factory=dict)
     """The gap with each bloc left out in turn (a conflicted bloc has weight 0 and is absent)."""
     framing_min_gap: float | None = None
-    best_grade: Grade = Grade.VERY_LOW
+    best_grade: Grade | None = Grade.VERY_LOW
     criterion_leaders: dict[Criterion, OptionId | None] = Field(default_factory=dict)
     tipping_points: tuple[TippingPoint, ...] = ()
     tradeoffs: tuple[Tradeoff, ...] = ()
     weights_version: str
     weights: dict[Criterion, float] = Field(default_factory=dict)
     quality: dict[OptionId, float] = Field(default_factory=dict)
-    """q_o per option: what its evidence grade multiplies its weighted score by."""
+    """q_o per option: what its evidence grade multiplies its weighted score by (the mean of
+    the others for an option without a grade)."""
     rng_seed: int
     rights_flags: tuple[RightsFlag, ...] = ()
     lomo_min_gap: float | None = None

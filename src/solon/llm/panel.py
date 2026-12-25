@@ -18,6 +18,7 @@ from typing import Any
 
 from solon.core.config import config_dir
 from solon.core.contracts.common import Bloc
+from solon.core.ids import question_number
 from solon.llm.snapshot import Snapshot
 
 PANEL_FILE = "panel.toml"
@@ -185,6 +186,24 @@ class Panel:
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise PanelError(f"malformed panel config: {type(exc).__name__}: {exc}") from exc
+
+
+CHECK_EXCLUDED_VENDORS: frozenset[str] = frozenset({"mistralai"})
+"""Vendors that do not check options. On 2026-12-24 the four small models judged four recorded sets
+whose third option was a part of one side: claude-haiku, deepseek-v4-flash and solar-pro4 refused it
+4 of 4 times, mistral-small accepted all four and doubted plain labels."""
+
+
+def checkers(panel: Panel, question_id: str, writer: str) -> list[str]:
+    """The utility models of the other companies. The question id says which one is asked; the next
+    ones only stand in when it gives no usable reply."""
+    others = [
+        m
+        for m in (panel.utility[b] for b in panel.extractor_cycle)
+        if vendor_of(m) not in {vendor_of(writer), *CHECK_EXCLUDED_VENDORS}
+    ]
+    turn = question_number(question_id) % len(others)
+    return [*others[turn:], *others[:turn]]
 
 
 def _profile(name: str, spec: Mapping[str, Any]) -> ProfileSpec:

@@ -27,9 +27,9 @@ costs a side its majority. The three questions of 2026-12-23 were made the old w
 three choices written by one model. Two of them have three choices and no ruling. In one, under-16s,
 nobody picked the ban: 13 answers picked allowing accounts and 11 parental consent.
 
-**Evidence.** Every call holds the same evidence pack and the same options. An option beyond the
-two core ones that has fewer than 2 pieces of evidence is dropped before the AIs are asked, and the
-record says why.
+**Evidence.** Every call holds the same evidence pack and the same options; only their order differs
+(see Order). An option beyond the two core ones that has fewer than 2 pieces of evidence is dropped
+before the AIs are asked, and the record says why.
 
 **Who prepares the evidence.** Small models of several companies search, screen, grade and summarise
 it before any of the twelve AIs is asked.
@@ -39,34 +39,113 @@ chose the outcomes to study and wrote every claim the evidence was tested agains
 three it also wrote the search queries and summarised the cases. Claude is one of the twelve. Those
 records keep the evidence they were asked with.
 
-From 2026-12-24 one company writes and another checks each of these three steps, and code settles
-the rest:
+From 2026-12-24 no company alone chooses which arguments are studied. A second
+company can add searches but cannot remove any. What a study of an argument would measure, and the
+words it is searched with, are still written by one model and checked by no second one.
+
+**The arguments for each side come first.** Two AIs of two companies each name the arguments that the supporters
+of every option make most, strongest first, without seeing each other's list. A third company's AI
+says which are the same, and for each whether a study could show it true or false or whether it says what is
+right. When it and the first AI disagree on that, the argument is searched. Code ranks them (first what one of the two calls the strongest, then what both
+named) and keeps the same number for every option, three or two. An argument about what happens becomes a claim to look for in studies, in its own words. An
+argument about what is right, such as freedom, privacy or equal treatment, is not searched, because no
+study can settle it. The twelve AIs see it next to the others, marked as such. The record of a question
+has both lists, which entries the third AI called the same and of which kind (`groups`: a1 is the
+first entry of the first list, b1 of the second), and what was kept and why (`arguments`). Code does not notice a wrong match. An option without one argument that both
+AIs named stops the question for a person. We made this change before any question was asked under it: the
+earlier plan took only what can be measured, and so it missed the strongest argument of one side in three
+of seven questions, each time one about freedom or rights. None of those seven had been asked. Earlier on
+24 December we tried a rule that only counts arguments, at least two for and two against every option. It
+brought filler, and nothing was asked under it. What the new way does not do: two AIs can forget the same argument, and equally many is not equally strong.
+What they name is what they have read that people say, not a count of it. The order of the ranking rules is
+our choice, made after we had looked at the lists for two questions, before any answer was asked; another
+order can keep another third argument.
+
+For the search queries one company writes and another checks, and code settles the rest:
 
 | Step | What the checker does | The fixed rule |
 |---|---|---|
-| Outcomes and claims | Names what is missing or one-sided, for every option alike. | It can add, never remove or reword. At most 4 claims, at most 2 of them for one option, and at most 2 new outcomes: first a side an option lacks, then the options in turn, where a filled side counts as a turn. What the two differ on stays in, and the studies confirm or contradict it. |
-| Search queries | The same. | It can add, never remove. At most 6, first a direction an option lacks, then the options in turn, on top of the normal limit. |
-| Cases from other places | Reads every case itself, and may name 2 more, which the writer's company then reads. | A case counts only as both read it. One finds the summary wrong or slanted: it is left out. They read the result differently: it is "unclear" when one of them says so, else "mixed", and it supports no option. They differ on the option: it supports none. |
+| Search queries | Names what is missing or one-sided, for every option alike. | It can add, never remove. At most 6, first a direction an option lacks, then the options in turn, on top of the normal limit. |
 
-**Both sides, always.** After the check every option must have at least one claim for it (a benefit)
-and one against it (a harm), and a query in both directions. If not, the checker is asked again, then
-a third company. The question stops before any of the twelve AIs is asked if a side is still missing, if the claim
-writer gives no usable reply (nobody stands in for it), or if no checker gives a usable reply on the
-claims or the queries. Without a usable second reading there are no cases, for any option.
+**Both sides, always.** After the check every option must have a query in both directions. If not, the checker is asked again, then
+a third company. The question stops before any of the twelve AIs is asked if a side is still missing, if
+there are no two usable lists of arguments, or if no checker gives a usable reply on the queries.
 
-**Who does what is not our choice.** The claim writer is Claude Haiku (Anthropic) or a DeepSeek
-model. The sha256 of the question id, without its date, picks one of the two and shares out the other
-roles (`src/solon/evidence/prep.py` has the table). So asking again on another day changes nothing,
-the company that wrote the claims does not screen sources (only as a stand-in after a refused call),
-and no company has more than 4 of the 14 roles (5 of 17 when the three stand-ins for a checker
-count too) and none does the first writing or reading in more than 2 of the 5 steps.
+**No country cases since 2026-12-25.** Until then the evidence also had a list of countries that had tried an option.
+Those cases were short summaries by small models of studies already in the evidence, and we found mistakes
+in them. The first three records keep theirs.
 
-**Two companies are kept out of a step, after tests.** Upstage neither writes nor checks claims: on
+**Which studies stand under an argument.** Two AIs of two companies read every study and say for each argument
+it is about whether it measured what the argument says. A third settles a split. Only those studies count:
+
+- a study of something close (another size, age or place, or without a policy) counts one step lower;
+- a study of another policy does not count, and a source that only argues or warns has measured nothing;
+- a study that the evidence holds under several titles counts once (since 2026-12-25): a data deposit, a policy brief,
+  a working paper. Code takes two papers as one study when the first author is the same and every content word of the
+  shorter title, at least 3, is in the longer one. It keeps the best design, then the newest. One study of child benefit
+  had counted three times. The rule compares words, so it can miss a version or, more rarely, join two real studies;
+- each AI first writes what the argument says will happen, in the argument's own words, then what the study counted.
+  Then it answers two questions. Is that the same thing, or one part of it? And was it under the conditions that the
+  argument and the question name? Code makes the label from the answers: same, close or no. Another unit or index for
+  the same thing is the same thing. A cause of it, a later result of it, or a result that only goes along with it (road
+  deaths, for "catches drunk drivers") is another thing, so no;
+- when one AI says that a result speaks for the argument and the other says against, the third one decides that too;
+- the AIs that choose the studies see for each argument what a study of it would measure, not only its words;
+- a key study says the same as the line it stands under. The line gives how many studies are for, against and
+  mixed, and names those against;
+- the result is said in words that fit its certainty, from "true" (high) to "very unsure, points to true" (very low);
+- "not measured" is only said after a search that got an answer. The search for each argument goes first and is asked
+  again when no source answers. When none answers then, the question stops.
+
+These rules are the same for every argument of every side. We made them on 2026-12-24 after reading the evidence
+prepared for seven questions, before any of them was asked. Until then a match of words could overrule the readers,
+both ways: a study of violent crime counted for "finds missing children", and three studies of family budgets did not
+count for "helps parents with costs". A survey of smokers during a real ban did not count at all, and a search that
+failed was shown as "no study was found". What a study measured is still the reading of AIs, from its abstract.
+
+Until 2026-12-25 the AIs compared a study with a short name and a unit, such as "tax revenue (percent of GDP)", and
+some read it to the letter. The same question then had 15 studies under its arguments in one run and 1 in the next.
+We now measure these readers against 91 pairs of a study and an argument from seven questions. The right answers were
+written by an AI too, so they are a yardstick and not the truth. On the 53 pairs it was sure of, read twice, the
+readers gave its answer 98 of 106 times, against 82 of 106 before the change. We chose the new wording on four of the
+questions (59 of 62, was 43). On the other three it was 39 of 44, the same as before: fewer studies wrongly left out
+(3, was 5), more wrongly let in (2, was 0). That is not a fully blind test: the rules in the new wording came partly
+from the AI that wrote the right answers, and it had read all seven questions.
+
+**How sure each side's case may sound.** One AI writes a short case for every option, and a judge, an AI from another
+region, reads it. The case makes the arguments kept for that option and says none of them more surely than its studies do:
+
+- when the studies are less than fairly sure, the sentence needs a word like "may", "suggests" or "we expect";
+- only when they are sure may it say that something is proven, confirmed or shown;
+- when nobody measured it, or when the studies disagree or point the other way, it may not give studies as its reason,
+  unless it says itself that they disagree;
+- it adds no fact that is not one of its arguments. The judge copies one such fact, if it sees one;
+- an argument about what is right is said in full, and nothing of this applies to it.
+
+Code reads the sentences in which the judge found each argument, in the same way for every side. A case that fails is
+written again, at most twice, the last time by an AI of another company than the writer and the judge (since 2026-12-25).
+If it still leaves out an argument or adds a fact, the question stops. If it only sounds too sure, it goes on with a
+flag (`argument_too_sure`, with the option and the argument) that the record shows. The judge can miss an added fact.
+
+**Nothing is "the only one in the world".** The one-line finding of a study comes from one source, and that cannot know that a place or a law is the only,
+the first or the largest in the world. Since 2026-12-24 code takes it out: the clause, else the sentence. We
+added this after a line on a country called it the only one with its law while another country had one too. Code
+finds the usual wordings, not every one, and does not change a source's own title and abstract.
+
+**Who does what is not our choice.** Models of OpenAI and DeepSeek name the arguments of every
+question (Anthropic's matches them). If one of them gives no usable reply, a small model of another
+company stands in, and the record says who. What to search for each is written by Claude Haiku
+(Anthropic) or a DeepSeek model. The sha256 of the question id, without its date, picks one of the
+two and shares out the other roles (`src/solon/evidence/prep.py` has the table). So asking again on
+another day changes nothing, the company that wrote what to search for does not screen sources (only
+as a stand-in after a refused call), and no company has more than 4 of the 11 roles shared out that
+way, and none does the first writing or reading in more than 1 of the 4 steps.
+
+**Two companies are kept out of a step, after tests.** Upstage does not write what to search for: on
 2026-12-24 we let its model and DeepSeek's write claims for two questions, two tries each. DeepSeek
-gave usable plans 4 of 4 times, three of them with small faults. Upstage failed 4 of 4: it put two claims of one option on the same outcome, and
-did it again when told. Mistral does not write claims or grade: its replies failed our tests of
-2026-11-14 and 2026-11-17. It may check claims: a checker only adds single claims, and code drops one
-that compares options or measures take-up, the faults seen then.
+gave usable plans 4 of 4 times, three of them with small faults. Upstage failed 4 of 4: it put two
+claims of one option on the same outcome, and did it again when told. Mistral does not write them or
+grade: its replies failed our tests of 2026-11-14 and 2026-11-17.
 
 **What this does not solve.** The two companies can share a blind spot. The checker sees the writer's
 list, so it may follow it. The same holds for the choices and sub-questions: the checker sees what the
@@ -85,7 +164,10 @@ AI saw is stored with its answer. Before, the order was turned by the AI's place
 the wording. With two choices this tied the order to the wording in round 2 of the petrol cars
 record: every AI with wording A saw one choice first, and every AI with wording B the other, so the
 two effects cannot be told apart there (a dated note in that record). The claims in the evidence
-pack keep one order.
+pack kept one order until 24 December 2026. Since then the evidence begins
+with the studies, the same for every AI, in the order of their ids. After that come the grades, the
+arguments of each side and the gaps in the evidence, in the order of the choices. So with two choices half of
+the AIs read each side first, in both rounds and with each wording.
 
 **News.** A question from the news may carry a dated fact sheet. Claude, made by Anthropic and one
 of the twelve AIs, working in Claude Code, searches the news and writes it; a sheet's `written_by`
@@ -161,7 +243,9 @@ it does not choose which AI is quoted.
 Each company's score per criterion is the mean over its answers. The score of an option is the mean
 over the companies, weighted by criterion (wellbeing .30, fairness .20, rights .20, sustainability
 .15, evidence and reversibility .15) and multiplied by the quality of the evidence (high 1.0,
-moderate 0.9, low 0.75, very low 0.6). The weights are a judgement, not a finding.
+moderate 0.9, low 0.75, very low 0.6). When all arguments kept for an option are about what is right, no
+study can settle them. It then has no grade ("not graded") and gets the mean of the graded options, or 1.0
+when none has a grade. The weights are a judgement, not a finding.
 
 The code also reports numbers that do not decide anything: the margin, how often the leader holds
 under other weights, what happens with one company or region left out, and rights an answer says an
@@ -178,7 +262,17 @@ option breaches.
 | 2026-12-23 | Two rounds instead of three wordings. |
 | 2026-12-23 | The instructions to the AIs changed, see below. |
 | 2026-12-24 | Two companies prepare the evidence instead of one, see section 1. |
+| 2026-12-24 | Two choices by default, checked by a second company, see section 1. |
+| 2026-12-24 | Order and wording of round 2 untied, see section 1. |
+| 2026-12-24 | The facts of a news sheet can be checked against their pages by other companies, see section 1. |
+| 2026-12-24 | The evidence starts from the arguments that AIs say the supporters of each side make, with reasons of principle shown as such. The sides take turns in being read first. |
+| 2026-12-24 | A study counts for an argument only when it measured it, a failed search is not shown as "no study was found", and a case that sounds surer than its studies is written again (one that still does after two tries is marked). |
 | 2026-12-24 | Every question is posted before the twelve AIs are asked, see section 9. |
+| 2026-12-25 | New questions have no country cases, and a study with several titles counts once, see section 1. |
+| 2026-12-25 | The readers compare a study with the argument's own words, and we measure how often they are right, see section 1. |
+
+The three records of 2026-12-23 were asked before every change dated 2026-12-24 or later. They stay as they
+were asked; we only add dated notes beside them. Those changes hold for questions asked from now on.
 
 When we chose the rule of 2026-12-21 we already knew how the AIs had picked on seven earlier test
 questions, which are not in this repository. The rule for twelve AIs was fixed before any question

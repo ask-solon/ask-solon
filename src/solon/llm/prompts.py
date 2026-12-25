@@ -75,6 +75,12 @@ class PromptTemplate:
         return RenderedPrompt(text=text, task=self.task, ref=ref)
 
 
+PLAIN_RULE = """ Use plain words without
+  exaggeration, the same for every side: say that something helps or harms, never that it does so
+  beyond measure."""
+"""For the texts that speak for a side: its arguments (S1) and its case (S2)."""
+
+
 def parse_prompt(prompt_id: str, raw: str) -> PromptTemplate:
     lines = raw.splitlines()
     if not lines or lines[0].strip() != FENCE:

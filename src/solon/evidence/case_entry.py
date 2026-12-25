@@ -9,6 +9,7 @@ from pydantic import ConfigDict, Field, field_validator
 
 from solon.core.contracts.s01_evidence import CaseOutcome
 from solon.core.contracts.topic import Iso3
+from solon.core.ids import PackId
 from solon.evidence.case_rules import in_force_year
 from solon.evidence.sources.owid_countries import iso3_for
 from solon.llm.judging import Reply
@@ -64,7 +65,7 @@ class CaseEntry(Reply):
     """The year the measure took effect; unknown when null (D34b: not "not enacted")."""
     outcome: CaseOutcome
     outcome_summary: str
-    evidence_ids: tuple[str, ...] = Field(min_length=1)
+    evidence_ids: tuple[PackId, ...] = Field(min_length=1)
     policy_option: str | None = None
     """The option id the enacted measure belongs to, when it is one of the options."""
     supports: str | None = None

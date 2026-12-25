@@ -29,6 +29,8 @@ class KeyInputs:
     """/D36c: reform claim id -> items that never key it (lexical exposure, or v4 exposure,
     behaviour or none for the claim's option)."""
     variant_by: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    close_by: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    """Claim id -> items that measured its outcome for others or elsewhere (``fits``)."""
     """D36b/D36c: reform claim id -> items that key it one R4 level down."""
     direct_by: Mapping[str, frozenset[str]] = field(default_factory=dict)
     """D36c: reform claim id -> items the graders read as the option's own policy."""
@@ -52,9 +54,11 @@ def key_inputs(
     topic: str,
     option_labels: Sequence[str],
     option_texts: Mapping[str, str],
+    *,
+    near: bool = False,
 ) -> KeyInputs:
     """``option_labels``: ``"<id> <label>"`` of the kept options; ``option_texts``: id -> the S0
-    description (may be empty)."""
+    description (may be empty); ``near``: see ``option_readings``."""
     reform = {
         o: (label, option_texts.get(o, ""))
         for o, label in map(split_label, option_labels)
@@ -64,7 +68,7 @@ def key_inputs(
     read = readings(items, lever)
     params = option_param_map(reform)
     mask = telling(params)
-    per_option = {o: option_readings(o, items, read) for o in reform}
+    per_option = {o: option_readings(o, items, read, near=near) for o in reform}
     out = {
         c.claim_id: param_out(items, params.get(c.option_id), mask) - per_option[c.option_id].judged
         for c in claims
@@ -80,6 +84,10 @@ def key_inputs(
         mechanism_by={k: r.excluded for k, r in of.items()},
         variant_by={k: r.variant for k, r in of.items()},
         direct_by={k: r.direct for k, r in of.items()},
+        close_by={
+            c.claim_id: frozenset(i.evidence_id for i in items if i.fits.get(c.claim_id) == "close")
+            for c in claims
+        },
         measured=measured_map(
             [c.claim_id for c in claims], items, {c.claim_id: c.outcome_id for c in claims}
         ),

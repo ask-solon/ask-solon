@@ -40,6 +40,7 @@ ClaimVote = Literal["confirms", "contradicts", "mixed", "none"]
 Indirectness = Literal["none", "population", "intervention", "both"]
 """How far a study is from the question: another population, another exposure, or both."""
 CheckStatus = Literal["agreed", "tiebreak", "screener_only"]
+Fit = Literal["same", "close", "no"]
 """How one claim tag was settled: screener and checker agreed, the tie-break decided, or only the
 screener tagged it (not shortlisted, check failed, or settled conservatively). Only ``agreed`` and
 ``tiebreak`` tags may be key items of a claim's body ()."""
@@ -142,6 +143,12 @@ class EvidenceItem(Frozen):
             "disagree). Empty before s1_grade v4 (the lexical D14 check applies then)."
         ),
     )
+    fits: dict[ClaimKey, Fit] = Field(
+        default_factory=dict,
+        exclude_if=lambda v: not v,
+        description="With argument_studies: whether what the item measured is the outcome of the "
+        "claim (same), that outcome for others or elsewhere (close), or another one (no).",
+    )
     tracks: tuple[str, ...] = Field(
         default=(), description="Search tracks that found it: 'direct' and/or 'synthesis'."
     )
@@ -215,6 +222,83 @@ class OptionClaim(Frozen):
             "shares (same certainty, opposite effect; D12). None when it has its own body."
         ),
     )
+
+
+class NamedArgument(Frozen):
+    """One argument as an AI wrote it."""
+
+    option_id: OptionId
+    kind: Literal["fact", "value"] = Field(
+        description="fact: a study could speak to it. value: a matter of principle."
+    )
+    text: Annotated[str, StringConstraints(min_length=1, max_length=160)]
+
+
+class ArgumentList(Frozen):
+    """What one AI named without seeing the other list; strongest first for each option."""
+
+    model_id: str
+    arguments: tuple[NamedArgument, ...] = Field(min_length=1)
+
+
+class Argument(NamedArgument):
+    """One argument after matching, in the words of the AI that placed it higher."""
+
+    argument_id: Annotated[str, StringConstraints(pattern=r"^[kv]\d{2}$")] | None = Field(
+        default=None,
+        description="k01: also the claim that was searched. v01: a value argument. None: left out.",
+    )
+    places: dict[str, int] = Field(
+        description="Model id -> place in its list for this option (1 is the strongest)."
+    )
+    reason: Literal["named_by_both", "placed_first", "next_in_rank", "principle"] | None = Field(
+        default=None,
+        description="Why it was kept. principle: an AI had a value argument in its first two, and "
+        "without this one the option would have none.",
+    )
+
+
+class MatchedEntry(Frozen):
+    """What the third company's AI says of one entry. It did not see the kind its writer gave."""
+
+    entry: Annotated[str, StringConstraints(pattern=r"^[ab]\d+$")] = Field(
+        description="a1 is the first entry of the first list, b1 of the second."
+    )
+    kind: Literal["fact", "value"]
+
+
+class Arguments(Frozen):
+    """The arguments each side really makes: named by two AIs of two companies, matched by a third,
+    ranked and kept by code, the same number for every option (since 2026-12-24). An argument is a
+    value only when its writer and the matcher both say so; else it is a fact and is searched."""
+
+    lists: tuple[ArgumentList, ArgumentList]
+    matcher_model_id: str
+    groups: tuple[tuple[MatchedEntry, ...], ...] = Field(
+        default=(),
+        description="Which entries the matcher called the same argument. Code splits a group with "
+        "a fact and a value.",
+    )
+    ranked: tuple[Argument, ...] = Field(description="By option, strongest first.")
+
+    def kept(self, option_id: str | None = None) -> tuple[Argument, ...]:
+        return tuple(
+            a for a in self.ranked if a.argument_id is not None and option_id in (None, a.option_id)
+        )
+
+    def has_fact(self, option_id: str) -> bool:
+        """Whether a study could speak to one of the option's kept arguments."""
+        return any(a.kind == "fact" for a in self.kept(option_id))
+
+    @model_validator(mode="after")
+    def _same_number_each(self) -> Self:
+        ids = [a.argument_id for a in self.kept()]
+        if len(set(ids)) != len(ids):
+            raise ValueError("duplicate argument_id")
+        numbers = {len(self.kept(o)) for o in {a.option_id for a in self.ranked}}
+        if len(numbers) != 1:
+            raise ValueError("every option keeps the same number of arguments")
+        return self
 
 
 class EvidenceGap(Frozen):
@@ -356,12 +440,19 @@ class S1Evidence(Envelope):
     claims: tuple[OptionClaim, ...] = Field(
         default=(), description="One benefit and one harm claim per option; empty before phase 4."
     )
+    arguments: Arguments | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Where the claims come from; None in runs recorded before 2026-12-24.",
+    )
     evidence_gaps: tuple[EvidenceGap, ...] = Field(
         default=(), description="Claims with no body, only indirect evidence or one study."
     )
     cases: tuple[Case, ...] = ()
-    option_grades: dict[OptionId, Grade] = Field(
-        default_factory=dict, description="Overall GRADE per option; selects q_o in S5."
+    option_grades: dict[OptionId, Grade | None] = Field(
+        default_factory=dict,
+        description="Overall GRADE per option; selects q_o in S5. Null: every argument kept for "
+        "the option is about what is right, so there is nothing to grade.",
     )
     pack_text: str = ""
     pack_sha256: Sha256Hex
@@ -382,6 +473,12 @@ class S1Evidence(Envelope):
         default=(), description="DOIs (or titles, when there is no DOI) of the dropped papers."
     )
 
+    @property
+    def asked_for_cases(self) -> bool:
+        """False for a question without country cases (every new one since 2026-12-25). A run that
+        looked for them has cases, or the flag that there are too few."""
+        return bool(self.cases) or "cases_thin" in self.flags
+
     @model_validator(mode="after")
     def _consistent(self) -> Self:
         if self.stage != STAGE_KEY:
@@ -401,6 +498,9 @@ class S1Evidence(Envelope):
             and set(self.option_grades) != set(self.options_kept)
         ):
             raise ValueError("option_grades must cover exactly the kept options")
+        for option_id, grade in self.option_grades.items():
+            if grade is None and (self.arguments is None or self.arguments.has_fact(option_id)):
+                raise ValueError(f"{option_id} needs a grade: not all its arguments are values")
         self._check_claims()
         for case in self.cases:
             missing = set(case.evidence_ids) - known
@@ -426,7 +526,7 @@ class S1Evidence(Envelope):
                 raise ValueError(f"{c.claim_id} names unknown outcome {c.outcome_id!r}")
         for option in self.options_kept:
             outcomes = [c.outcome_id for c in self.claims if c.option_id == option]
-            if not outcomes:
+            if not outcomes and self.arguments is None:  # a case can be all principle
                 raise ValueError(f"{option}: needs at least one claim")
             if len(set(outcomes)) != len(outcomes):
                 raise ValueError(f"{option}: at most one claim per outcome (D19)")

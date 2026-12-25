@@ -44,12 +44,13 @@ EFFECT_DESIGNS = frozenset(
         "cohort",
         "cross_sectional",
         "modelling",
+        "measurement",
     }
 )
-"""Designs that measure an effect. Narrative reviews, case studies, other, unclear and statistics
-are context, not body."""
+"""Designs that measure an effect (``measurement`` since ``argument_studies``). Narrative
+reviews, case studies, other, unclear and statistics are context, not body."""
 SRMA = frozenset({"systematic_review", "meta_analysis"})
-DESIGN_CAPS: Mapping[str, int] = {"modelling": 1, "cross_sectional": 2}
+DESIGN_CAPS: Mapping[str, int] = {"modelling": 1, "cross_sectional": 2, "measurement": 2}
 BY_SCORE = {v: k for k, v in GRADE_SCORE.items()}
 Direction = Literal["confirms", "contradicts", "mixed"]
 Downgrade = Literal["risk_of_bias", "inconsistency", "indirectness", "imprecision"]
@@ -92,6 +93,9 @@ class BodyRules:
     (low), as GRADE starts observational evidence; R7 can lift it to ``upgrade_ceiling``."""
     """R3: a body is inconsistent when a checked, outcome-measuring dissent is ``agreed``, or when
     this many dissents (opposite findings) exist. One tie-break-only dissent does not trigger it."""
+    by_readers: bool = False
+    """``argument_studies``: what the readers say a study measured decides, never a word match; only
+    studies that measured the claim are in its body, and a key says the same as the body."""
     primary_cap: int = 2
     """a single non-randomised primary study (DiD, ITS, synthetic control, cohort,
     cross-sectional, natural experiment, modelling) starts at most here (low), as does for
@@ -307,6 +311,8 @@ def body_of(
     def measures(i: EvidenceItem) -> bool:  # D14c, else the lexical (v3 replies)
         if i.evidence_id in judged:
             return judged[i.evidence_id]
+        if rules.by_readers:  # no word match: nobody read whether it measured this
+            return False
         return measures_outcome(i, terms, rules, topic, labels, outcome_names, unit)
 
     off = {i.evidence_id for i in body if not measures(i)}
@@ -338,6 +344,8 @@ def body_of(
         )
     if miss and len(miss) == len(body):  # (v9): no item measures the outcome, so no key
         return Body(mismatched=mismatched, mechanism=tuple(sorted(mech)), **why.fields())
+    if rules.by_readers:  # only the studies that measured the claim are its body
+        body = [i for i in body if i.evidence_id not in off | mech | params]
     if not eligible:  # screener-only tags never set a certainty
         return Body(
             evidence_ids=tuple(i.evidence_id for i in body),
@@ -354,6 +362,10 @@ def body_of(
     )  # stable: items that measure the outcome fill the key slots first (weight order kept)
     key = at_start[: rules.key_items]
     near, direction = _near_set(body, eligible, key, miss, lv, start, claim_id, rules)
+    if rules.by_readers and direction != "mixed":
+        same = [i for i in eligible if i.claim_findings[claim_id] == direction]
+        start = max(lv(i) for i in same)
+        key = [i for i in same if lv(i) == start][: rules.key_items]
     down: list[Downgrade] = []
     steps = 0
     if all(i.coi is True for i in key):  # R2
@@ -380,10 +392,12 @@ def body_of(
     if imprecise:
         down.append("imprecision")
         steps += imprecise
+    # by_readers: nearly every study is of a close variant, and replication still counts for those
+    only_variants = rules.by_readers and all(i.evidence_id in variant for i in key)
     upgraded = (
         start <= rules.upgrade_max_start
         and "inconsistency" not in down
-        and "indirectness" not in down
+        and ("indirectness" not in down or only_variants)
         and _upgrade([i for i in eligible if i.evidence_id not in miss], claim_id, direction, rules)
     )  # R7 (checked items only: one unchecked tag must not decide an upgrade)
     level = start - min(steps, rules.downgrade_cap) + (1 if upgraded else 0)
@@ -392,7 +406,10 @@ def body_of(
     if close and not held:  # D36b: the body without variant keys may stand higher
         args = (claim_id, items, rules, terms, topic, labels, outcome_names, mechanism)
         alt = body_of(*args, frozenset(), params_out, unit, held=variant, measured=measured)
-        if alt.certainty is not None and GRADE_SCORE[alt.certainty] > min(max(level, 1), 4):
+        # by_readers: a few direct studies must not turn round what all of them say
+        turned = rules.by_readers and alt.direction != direction
+        better = alt.certainty and GRADE_SCORE[alt.certainty] > min(max(level, 1), 4)
+        if better and not turned:
             return alt
     return Body(
         certainty=BY_SCORE[min(max(level, 1), 4)],
@@ -463,10 +480,11 @@ def with_bodies(
     terms = {o.outcome_id: (o.name, *o.search_terms) for o in outcomes}
     outcome_names = [o.name for o in outcomes]
     texts = option_texts or {}
-    graded = key_inputs(claims, items, status_quo, outcomes, topic, option_labels, texts)
+    near = rules.by_readers
+    graded = key_inputs(claims, items, status_quo, outcomes, topic, option_labels, texts, near=near)
     keys = (
         graded
-        if grader_keys
+        if grader_keys or near
         else key_inputs(
             claims, lexical_only(items), status_quo, outcomes, topic, option_labels, texts
         )
@@ -477,7 +495,8 @@ def with_bodies(
     def body(claim: OptionClaim, pool_items: Sequence[EvidenceItem], sq_view: bool) -> Body:
         k = claim.claim_id
         screened = not sq_view and k in reform  # a status quo view reads every item
-        direct = keys.direct_by.get(k, frozenset()) if screened else frozenset()
+        close = keys.close_by.get(k, frozenset())
+        direct = keys.direct_by.get(k, frozenset()) - close if screened else frozenset()
         return body_of(
             k,
             as_direct(pool_items, direct) if direct else pool_items,
@@ -487,7 +506,7 @@ def with_bodies(
             option_labels,
             outcome_names,
             keys.mechanism_by.get(k, mechanism) if screened else frozenset(),
-            keys.variant_by.get(k, keys.variant) if screened else frozenset(),
+            (keys.variant_by.get(k, keys.variant) if screened else frozenset()) | close,
             keys.params_out.get(k, frozenset()),
             keys.units.get(claim.outcome_id),
             measured=keys.measured.get(k),
@@ -502,7 +521,9 @@ def with_bodies(
     routes = {k: t.claim_id for k, t in twins.items() if t is not None}
     # a mechanism item's tag on a mirror claim never moves to the reform twin; the mirror
     # reads a status quo view of the twin's body built with every tag moved (its keys stay).
-    stay = {t: keys.mechanism_by.get(t, mechanism) for t in routes.values()}
+    stay = {
+        t: frozenset() if near else keys.mechanism_by.get(t, mechanism) for t in routes.values()
+    }
     routed = reroute_mirror_tags(items, routes, stay=stay)
     bodies = {c.claim_id: body(c, routed, False) for c in kept} if routes else first
     held_any = any(stay.values())
@@ -541,7 +562,7 @@ def with_bodies(
         )
         if twin is not None:
             flags.append(f"claim_mirror:{c.claim_id}={twin.claim_id}")
-        gap = gap_of(c, b)
+        gap = gap_of(c, b, near)
         if gap is not None:
             gaps.append(gap)
         if b.evidence_ids and sum(pool.values()):

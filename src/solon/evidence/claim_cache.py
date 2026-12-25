@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,6 +24,7 @@ from solon.core.config import repo_root
 from solon.core.contracts.s00_framing import S0Framing
 from solon.core.contracts.topic import Criterion
 from solon.core.hashing import bytes_sha256
+from solon.core.ids import stable_topic
 from solon.evidence.claim_checks import Failed, dropped
 from solon.evidence.claim_coverage import ClaimFrame
 from solon.evidence.claim_trim import capped
@@ -35,7 +35,6 @@ CACHE_ENV = "SOLON_CLAIM_CACHE_DIR"
 PIN_ENV = "SOLON_CLAIMS_PLAN_DIR"
 """A directory of reviewed plans (``<stable topic>.json``, the cache format); see ``pinned``."""
 PROMPT_ID = "s1_outcomes"
-DATE_PREFIX = re.compile(r"^\d{8}-(?=.)")
 
 
 @dataclass(frozen=True)
@@ -96,11 +95,6 @@ def plan_of(
         dropped=tuple(f.flag for f in lost),
         lost=lost,
     )
-
-
-def stable_topic(run_id: str) -> str:
-    """The run id without its ``YYYYMMDD-`` intake date: the same topic on any day."""
-    return DATE_PREFIX.sub("", run_id)
 
 
 def frame_hash(s0: S0Framing) -> str:

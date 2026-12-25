@@ -26,6 +26,7 @@ from pydantic import (
 )
 
 from solon.core.contracts.s01_evidence import ClaimFinding, Stance
+from solon.core.ids import PackId
 from solon.llm.judging import Reply
 
 LABEL_COERCION: dict[str, ClaimFinding] = {"supports": "confirms", "opposes": "contradicts"}
@@ -38,7 +39,7 @@ class ClaimTag(Reply):
     Before validation an option-stance label in ``finding`` is coerced (``LABEL_COERCION``) and
     the tag remembers it (``coerced``); the JSON schema is unchanged."""
 
-    claim: str
+    claim: PackId
     finding: ClaimFinding
     _coerced: bool = PrivateAttr(default=False)
 

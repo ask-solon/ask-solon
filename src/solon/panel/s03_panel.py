@@ -2,8 +2,9 @@
 
 1. **Answers.** Each model of the profile answers each framing of the question ``samples`` times
    (temperature ``[s3_panel] temperature``, a seed per framing and sample). Every request carries
-   the S1 pack text verbatim, so all answers rest on one ``pack_sha256``. The options (those of
-   ``debate_view``: the ones S1 kept) are listed in S0 order rotated by model, wording and sample
+   the S1 pack text (only the order of its sides may turn), so all answers rest on one
+   ``pack_sha256``. The options (those of ``debate_view``: the ones S1 kept)
+   are listed in S0 order rotated by model, wording and sample
    (``order_shift``; with seats by ``seat_places``), so no option always sits first. Each answer
    records the order its model saw; the extraction and pick prompts keep S0 order.
 2. **Extraction.** The answer of bloc X is read by the utility model of the next bloc in the
@@ -18,13 +19,12 @@
    could not read, makes the status ``needs_human``. With seats: fewer usable answers than the
    floors of the seat rule, or a company whose answers nobody could score.
 
-A profile with seats (``twelve``) puts the pack at the start of the prompt, before anything that
-differs between calls, and marks it for the providers' prompt caches: the second and third call to
-one model then pay a fraction for it. The pack's own question and options lines are left out there
-(``evidence_only``).
-
-A failed answer or extraction is flagged and skipped, never retried by hand. A spend cap or an
-unreachable service propagates, and a rerun resumes from the stored calls.
+A profile with seats (``twelve``) puts the pack at the start of the prompt. The pack's own question
+and options lines are left out there (``evidence_only``). The studies, the cases and the news are
+the same in every call and marked for the providers' prompt caches: the next call to one model then
+pays a fraction for them. The grades, the arguments of each side and the gaps come after that, with
+``turned_sides`` in the order of the call's options (``core.sides``). A pack without arguments is
+the same in every call as a whole.
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ from solon.core.contracts.topic import Criterion, Stance
 from solon.core.hashing import bytes_sha256, to_plain
 from solon.core.ids import call_id as make_call_id
 from solon.core.seeds import seed_for as topic_seed
+from solon.core.sides import arranged, split_sides
 from solon.core.stage import Stage, StageContext, StageError
 from solon.core.store import ReplaySource, RunStore, code_state
 from solon.llm import (
@@ -187,6 +188,10 @@ class ExtractReply(Reply):
         return value if rows is None else {r["option_id"]: r.get("breaches") or () for r in rows}
 
 
+CITE_CASES = ", and country cases by id, such as [case01]"
+"""Ends the last line of ``s3_answer_pack_first`` when the pack has a section for country cases."""
+
+
 @dataclass(frozen=True)
 class Settings:
     """``[s3_panel]`` in gates.toml."""
@@ -199,6 +204,7 @@ class Settings:
     pick_quote_chars: int = 200
     pick_quote_chars_min: int = 20
     balanced_order: bool = False  # `seat_places`; runs recorded before 2026-12-24 have no key
+    turned_sides: bool = False  # `core.sides`, panels with seats; older runs have no key
 
     @classmethod
     def from_config(cls, c: Mapping[str, Any]) -> Settings:
@@ -437,8 +443,8 @@ class _PanelRun:
         pack_first = bool(self.profile.seats)
         template = load_prompt("s3_answer_pack_first" if pack_first else "s3_answer")
         evidence = evidence_only(self.s1.pack_text) if pack_first else self.s1.pack_text
-        if self.news:  # after the evidence, inside its fence: data, the same for every seat
-            evidence = f"{evidence}\n\n{self.news.background()}"
+        # inside the fence of the evidence: data, the same for every seat
+        news = self.news.background() if self.news else ""
         session = f"solon-{hashlib.sha256(self.topic_id.encode()).hexdigest()[:16]}"
         lines = {
             o.option_id: f"- {o.option_id}: {o.label}"
@@ -447,30 +453,36 @@ class _PanelRun:
         }
         answers: list[Answer] = []
         slot = 0
-        turned: dict[str, Framing] = {}
+        groups: dict[str, Framing] = {}
         places = {m: i for i, m in enumerate(self.profile.models)}
         if self.profile.halves:
-            turned = wording_groups(self.panel, self.profile.models, self.topic_id)
+            groups = wording_groups(self.panel, self.profile.models, self.topic_id)
             if self.cfg.balanced_order:
-                places = seat_places(turned, self.topic_id, len(self.option_ids))
+                places = seat_places(groups, self.topic_id, len(self.option_ids))
         for model_id in self.profile.models:
             bloc = Bloc(self.panel.bloc_of(model_id))
-            asked = (Framing.NEUTRAL, turned[model_id]) if turned else self.framings
+            asked = (Framing.NEUTRAL, groups[model_id]) if groups else self.framings
             for framing_idx, framing in enumerate(asked):
                 for sample in range(self.profile.samples):
                     order = rotated(
                         self.option_ids, order_shift(places[model_id], framing_idx, sample)
                     )
+                    turns = pack_first and self.cfg.turned_sides
+                    sides = order if turns else self.option_ids
                     prompt = template.render(
                         {
                             "question": self.questions[framing],
                             "options": "\n".join(lines[oid] for oid in order),
-                            "pack": evidence,
+                            "pack": arranged(evidence, news, sides),
                             "words": self.cfg.answer_words,
                             "rights_text": self.rights_text,
+                            "cite_cases": CITE_CASES if self.s1.asked_for_cases else "",
                         }
                     )
-                    shared = prompt.text.index(PACK_END) + len(PACK_END) if pack_first else 0
+                    shared = 0
+                    if pack_first:
+                        same, own = split_sides(prompt.text)
+                        shared = len(same) if own else prompt.text.index(PACK_END) + len(PACK_END)
                     slot += 1
                     request = apply_profile(
                         self.guard,

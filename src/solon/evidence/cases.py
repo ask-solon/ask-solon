@@ -12,11 +12,12 @@ S6 gives each case to the side it supports. ``cases_thin`` is the flag S5/S6 rea
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from solon.core.contracts.s00_framing import Option
 from solon.core.contracts.s01_evidence import Case, CaseOutcome, EvidenceItem, OptionClaim
 from solon.core.stage import StageContext
+from solon.evidence.argument_studies import OPTION_FIELD, OPTION_JSON, OPTION_RULE, rules
 from solon.evidence.case_entry import CaseEntry, normalize_country
 from solon.evidence.case_rules import (
     case_params,
@@ -33,6 +34,7 @@ from solon.evidence.case_rules import (
 from solon.evidence.cases_check import second_look
 from solon.evidence.pack import truncate
 from solon.evidence.prep import Step
+from solon.evidence.world_claims import CASE_RULE, CHECK_RULE, plain_cases
 from solon.llm import StructuredError
 from solon.llm.judging import Judge, Reply, ask_utility
 
@@ -115,13 +117,33 @@ def same_policy(a: CaseEntry, b: CaseEntry) -> bool:
     return a.country == b.country and bool(x and y) and (x <= y or y <= x)
 
 
-def one_per_policy(entries: Sequence[CaseEntry]) -> list[CaseEntry]:
+def one_side(e: CaseEntry) -> CaseEntry:
+    """A failed case does not support its own option: then it supports none."""
+    if e.outcome == CaseOutcome.FAILED and e.supports == e.policy_option:
+        return e.model_copy(update={"supports": None, "supports_reason": ""})
+    return e
+
+
+def same_measure(a: CaseEntry, b: CaseEntry) -> bool:
+    """``same_policy``, or one country, a shared source and names that share most of their words
+    ("deployments of X by Y" and "trials of X by Y")."""
+    x, y = _policy_words(a.policy), _policy_words(b.policy)
+    few = min(len(x), len(y))
+    alike = bool(few) and len(x & y) >= few * 2 / 3
+    return same_policy(a, b) or (
+        a.country == b.country and alike and bool(set(a.evidence_ids) & set(b.evidence_ids))
+    )
+
+
+def one_per_policy(
+    entries: Sequence[CaseEntry], same: Callable[[CaseEntry, CaseEntry], bool] = same_policy
+) -> list[CaseEntry]:
     """One case per (country, policy). Of a pair, the case that names the option it
     supports wins, else the first; it keeps the position of the first."""
     groups: list[list[CaseEntry]] = []
     for e in entries:
         for g in groups:
-            if same_policy(g[0], e):
+            if same(g[0], e):
                 g.append(e)
                 break
         else:
@@ -183,10 +205,15 @@ def extract_cases(
     status_quo: str | None = None,
     claims: Sequence[OptionClaim] = (),
     step: Step | None = None,
+    plain: bool = False,
+    studies: bool = False,
 ) -> tuple[tuple[Case, ...], tuple[str, ...]]:
     """Ask for cases. An unusable reply gives no cases and the flag ``cases_failed``. With
     ``step`` its writer is asked instead of ``model`` and another company reads every case
-    (``cases_check``)."""
+    (``cases_check``). With ``plain`` no case calls anything the only, first or largest in the
+    world (``world_claims``). With ``studies`` (``argument_studies``) a case is an example of an
+    option for both companies, one measure is one case, and a case that says the opposite of its
+    own key study goes."""
     if not items:
         return (), ()
     known = {i.evidence_id for i in items}
@@ -201,6 +228,14 @@ def extract_cases(
             f"[{i.evidence_id}] {i.title}: {truncate(i.chunk_text, 500)}" for i in items
         ),
         "max_cases": max_cases,
+        "world_rule": CASE_RULE if plain else "",
+        "world_check": CHECK_RULE if plain else "",
+        **rules(
+            studies,
+            option_rule=OPTION_RULE,
+            option_field=OPTION_FIELD,
+            option_json=OPTION_JSON,
+        ),
     }
 
     def problem(entries: Sequence[CaseEntry]) -> str | None:
@@ -214,7 +249,8 @@ def extract_cases(
                     f"use one of {sorted(option_ids)} or null"
                 )
             if (
-                entry.outcome == CaseOutcome.FAILED
+                not studies  # there the support goes, not the whole list (``one_side``)
+                and entry.outcome == CaseOutcome.FAILED
                 and entry.supports is not None
                 and entry.supports == entry.policy_option
             ):
@@ -246,15 +282,20 @@ def extract_cases(
         )
     except StructuredError:
         return (), ("cases_failed",)
-    enacted_all = [e for e in reply.cases if e.enacted]
+    enacted_all = [one_side(e) if studies else e for e in reply.cases if e.enacted]
     sq_ids = status_quo_ids(options, status_quo)
-    enacted = repeal_to_status_quo(one_per_policy(enacted_all), sq_ids)
+    same = same_measure if studies else same_policy
+    enacted = repeal_to_status_quo(one_per_policy(enacted_all, same), sq_ids)
     if len(enacted_all) < len(reply.cases):
         flags.append(f"cases_dropped_not_enacted:{len(reply.cases) - len(enacted_all)}")
     if len(enacted) < len(enacted_all):
         flags.append(f"cases_deduped:{len(enacted_all) - len(enacted)}")
+    if plain:  # before the second company reads them: it would leave out the whole case
+        enacted = plain_cases(enacted, flags)
     if step is not None:  # last, so no rule above gives a disputed case an option again
-        enacted = second_look(ctx, enacted, step, values, problem, same_policy, flags)
+        enacted = second_look(ctx, enacted, step, values, problem, same, flags, studies)
+        if plain:  # the cases it added
+            enacted = plain_cases(enacted, flags)
     findings = {i.evidence_id: i.claim_findings for i in items}
     texts = {i.evidence_id: f"{i.title} {i.chunk_text}" for i in items}
     cases_out: list[Case] = []
@@ -289,6 +330,8 @@ def extract_cases(
             supports, reason = None, ""
         if contradicts_keys(outcome, fitted.policy_option, fitted.evidence_ids, claims):
             flags.append(f"case_contradicts_keys:{cid}")
+            if studies:  # the study and the case cannot both be right: the study stays
+                continue
             outcome, supports, reason = CaseOutcome.UNCLEAR, None, ""
         elif mixed_evidence(outcome, fitted.policy_option, fitted.evidence_ids, claims, findings):
             flags.append(f"case_mixed_evidence:{cid}")
@@ -314,4 +357,6 @@ def extract_cases(
             )
         )
     cases = tuple(cases_out)
+    if studies and not cases_out:
+        flags.append(f"cases_none:{len(enacted_all)}")
     return cases, tuple(flags)

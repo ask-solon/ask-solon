@@ -37,6 +37,41 @@ def test_only_the_order_of_the_choices_may_differ():
     assert verify.compare(record, posted) == []
 
 
+SIDED = (
+    """EVIDENCE
+[e01 | a:+ b:- | low] Study.
+
+Certainty of each option's main benefit (GRADE): a low; b not graded
+
+ARGUMENTS OF EACH SIDE
+A note.
+[k01 | for a | low] One.
+[k02 | for a | low] Two.
+[v01 | for b | what is right] Three.
+
+EVIDENCE GAPS
+- k01 for a: no study
+
+"""
+    + SENT
+)
+
+
+def test_the_sides_in_the_evidence_follow_the_choices():
+    turned = verify.with_sides(SIDED, ["b", "a"])
+    ids = re.findall(r"^\[(\w+)", turned, re.MULTILINE)
+    assert ids == ["e01", "v01", "k01", "k02"] and "(GRADE): b not graded; a low\n" in turned
+    assert verify.with_sides(turned, ["a", "b"]) == SIDED
+    assert verify.with_sides(SENT, ["b", "a"]) == SENT
+    record, posted = _asked_and_posted()
+    posted["prompts"]["neutral"] = SIDED
+    record["prompts"]["public"]["neutral"] = turned
+    assert verify.compare(record, posted) == []
+    swapped = SIDED.replace("k01", "k03").replace("k02", "k01").replace("k03", "k02")
+    record["prompts"]["public"]["neutral"] = swapped
+    assert verify.compare(record, posted) == ["the text sent for wording neutral differs"]
+
+
 @pytest.mark.parametrize(
     ("old", "new"),
     [

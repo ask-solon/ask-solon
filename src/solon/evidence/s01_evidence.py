@@ -15,7 +15,8 @@
    ``thin_min_per_option`` directional items (not ``none``) is dropped (``options_dropped``); the
    rest are ``options_kept``.
    Core options are never dropped. Flags, cases, grades and the pack cover the kept options.
-6. **Cases.** One model names country cases from the kept evidence, for the kept options.
+6. **Cases.** Only in runs recorded before 2026-12-25 (``country_cases``): one model names country
+   cases from the kept evidence, for the kept options.
 7. **Pack.** The deterministic pack text (about ``pack_tokens_target`` tokens) and its hash.
 
 Zero kept sources ends ``failed``. Thin coverage and one-sided evidence are flags, not failures.
@@ -23,7 +24,7 @@ Zero kept sources ends ``failed``. Thin coverage and one-sided evidence are flag
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -38,9 +39,12 @@ from solon.core.contracts.s01_evidence import (
     SourceError,
     StatOutcome,
 )
+from solon.core.contracts.topic import Grade
 from solon.core.hashing import bytes_sha256
 from solon.core.stage import Stage, StageContext, StageError
 from solon.evidence import StatIndicator, StatSeries, dedupe_papers
+from solon.evidence.argument_studies import named_outcomes, no_cases, told_by_cases, unanswered
+from solon.evidence.arguments import minus_claims
 from solon.evidence.base import Paper, SourceFailure
 from solon.evidence.bodies import option_grades_from_bodies, pool_of, with_bodies
 from solon.evidence.cases import cases_thin, extract_cases, status_quo_ids
@@ -65,6 +69,7 @@ from solon.evidence.lookup import (
     retraction_checked,
     series_of,
 )
+from solon.evidence.one_study import once_each
 from solon.evidence.outcomes import Claim, Outcome, StatMeta
 from solon.evidence.pack import (
     Candidate,
@@ -121,6 +126,7 @@ from solon.evidence.stats_slices import (
 from solon.evidence.status_quo_qo import q_o_claims
 from solon.evidence.synthesis import core_phrase, core_terms, count_on_topic, on_topic
 from solon.evidence.title_dedupe import collapse_versions
+from solon.evidence.world_claims import plain_findings
 from solon.llm import Panel, StructuredError
 from solon.llm.judging import SERVICE, Judge, ask_utility, classifier_judges, judge_for
 from solon.llm.panel import vendor_of
@@ -221,7 +227,7 @@ class _Evidence(ClaimsPlanning):
             "sub_questions": s0.sub_questions,
             "roster": self.roster,
             "batch_size": cfg.screen_batch,
-            "claims": claims,
+            "claims": named_outcomes(claims, outcomes) if cfg.argument_studies else claims,
         }
         first, f0 = screen_pass(self.ctx, candidates, **ask)
         extra, found = self._snowball(first, papers, paper_queries, len(candidates))
@@ -251,9 +257,11 @@ class _Evidence(ClaimsPlanning):
             scored,
             question=self.question,
             graders=self.graders,
+            studies=cfg.argument_studies,
+            claim_words=cfg.claim_words,
             batch_size=cfg.screen_batch,
             options=s0.options,
-            claims=claim_cards(claims, outcomes),  # v4 measures per tagged claim
+            claims=claim_cards(claims, outcomes, cfg.claim_words),  # v4 measures per claim
             status_quo=self.status_quo,
             tiebreaker=self.grade_tiebreaker,
         )
@@ -278,6 +286,8 @@ class _Evidence(ClaimsPlanning):
             tuple(self._reserved_score(c) for c in reserved),
             question=self.question,
             graders=self.graders,
+            studies=cfg.argument_studies,
+            claim_words=cfg.claim_words,
             batch_size=cfg.screen_batch,
             options=s0.options,
         )
@@ -297,6 +307,11 @@ class _Evidence(ClaimsPlanning):
             citation_base=cfg.citation_base,
             citation_span=cfg.citation_span,
         )
+        if cfg.plain_words:
+            items = plain_findings(items, self.flags)
+        if cfg.one_study:
+            items, same = once_each(items)
+            self.flags.extend(same)
         option_ids = [o.option_id for o in s0.options]
         sub_ids = [q.sub_question_id for q in s0.sub_questions]
         dropped = thin_extras(
@@ -307,6 +322,8 @@ class _Evidence(ClaimsPlanning):
         gone = {d.option_id for d in dropped}
         kept = tuple(o for o in s0.options if o.option_id not in gone)
         kept_ids = [o.option_id for o in kept]
+        if self.arguments is not None:
+            claims = [*claims, *minus_claims(claims, option_ids, self.status_quo)]
         claim_models = tuple(
             OptionClaim(
                 claim_id=c.claim_id,
@@ -331,21 +348,29 @@ class _Evidence(ClaimsPlanning):
             option_texts={o.option_id: o.description for o in kept},
             grader_keys=cfg.grader_keys,
         )
-        cases, f3 = extract_cases(
-            self.ctx,
-            items,
-            question=self.question,
-            options=kept,
-            model=self.helper,
-            max_cases=cfg.max_cases,
-            status_quo=self.status_quo,
-            claims=claim_models,
-            step=self.prep.cases if self.prep else None,
+        cases, f3 = (
+            extract_cases(
+                self.ctx,
+                items,
+                question=self.question,
+                options=kept,
+                model=self.helper,
+                max_cases=cfg.max_cases,
+                status_quo=self.status_quo,
+                claims=claim_models,
+                step=self.prep.cases if self.prep else None,
+                plain=cfg.plain_words,
+                studies=cfg.argument_studies,
+            )
+            if cfg.country_cases
+            else ((), ())
         )
         coverage = coverage_of(
             items, len(stats), len(cases), option_ids, sub_ids, [c.claim_id for c in claims]
         )
-        thin = cases_thin(cases, kept_ids, status_quo_ids(kept, self.status_quo))
+        thin = cfg.country_cases and cases_thin(
+            cases, kept_ids, status_quo_ids(kept, self.status_quo)
+        )
         one_sided = one_sided_options(items, kept_ids, cfg.one_sided_min)
         flags = evidence_flags(
             len(items),
@@ -366,10 +391,25 @@ class _Evidence(ClaimsPlanning):
             if claims
             else option_grades(items, kept_ids)
         )
+        if (said := self.arguments) is not None:  # no fact argument: nothing to grade
+            grades = {o: g if said.has_fact(o) else None for o, g in grades.items()}
+            if self.status_quo and grades.get(self.status_quo, Grade.VERY_LOW) is None:
+                qo_flags = ()
         labels = [(o.option_id, o.label) for o in kept]
         pack = render_pack(
-            self.question, labels, items, cases, grades, claim_models, gaps, self.dropped_claims
+            self.question,
+            labels,
+            items,
+            cases,
+            grades,
+            claim_models,
+            gaps,
+            self.dropped_claims,
+            self.arguments,
+            sure=cfg.argument_studies,
+            no_cases=no_cases(f3) if cfg.argument_studies else "",
         )
+        told = told_by_cases(claim_models, items, cases) if cfg.argument_studies else {}
         uncovered = tuple(
             c.claim_id for c in claim_models if c.option_id in kept_ids and c.certainty is None
         )
@@ -383,6 +423,7 @@ class _Evidence(ClaimsPlanning):
                 *f4,
                 *(qo_flags if claims else ()),
                 *(f"claim_uncovered:{k}" for k in uncovered),
+                *(f"argument_told_by_case:{k}:{c}" for k, ids in told.items() for c in ids),
             ),
             gates=stage_gates(
                 cfg,
@@ -400,6 +441,7 @@ class _Evidence(ClaimsPlanning):
             outcomes=self.outcomes,
             claims=claim_models,
             evidence_gaps=gaps,
+            arguments=self.arguments,
             cases=cases,
             option_grades=grades,
             pack_text=pack,
@@ -467,7 +509,11 @@ class _Evidence(ClaimsPlanning):
         """Run every planned query; hits are deduped across queries and remember their tracks."""
         found: list[Paper] = []
         tracks: dict[str, set[str]] = {}
-        for q in queries:
+        own = {c.query for c in self.claims} if self.cfg.argument_studies else set[str]()
+        # a source that stops answering must not cost an argument its own search
+        queries = sorted(queries, key=lambda q: q.query not in own)
+        asked: dict[str, tuple[int, int]] = {}
+        for q, again in self._with_second_try(queries, own, asked):
             params: dict[str, Any] = {
                 "query": q.query,
                 "limit": self.cfg.papers_per_query,
@@ -475,8 +521,12 @@ class _Evidence(ClaimsPlanning):
             }
             if q.types:
                 params["types"] = list(q.types)
+            if again:
+                params["again"] = 1
             response = call_lookup(self.ctx, OP_PAPERS, params, mode=self.mode)
             hits = papers_of(response)
+            if again or q.query not in asked:  # the same words may be planned for reviews too
+                asked[q.query] = (len(hits), len(failures_of(response)))
             found += hits
             for paper in hits:
                 tracks.setdefault(paper.dedupe_key, set()).add(q.track)
@@ -490,6 +540,25 @@ class _Evidence(ClaimsPlanning):
             if loser in tracks:
                 tracks.setdefault(winner, set()).update(tracks[loser])
         return papers, {k: tuple(sorted(v)) for k, v in tracks.items()}
+
+    def _with_second_try(
+        self,
+        queries: Sequence[PlannedQuery],
+        own: set[str],
+        asked: Mapping[str, tuple[int, int]],
+    ) -> Iterator[tuple[PlannedQuery, bool]]:
+        """The queries; then, as ``True``, once more each argument's own search that no source
+        answered. "Not measured" needs a fair try: when nobody answers again, the question stops."""
+        yield from ((q, False) for q in queries)
+        silent = set(unanswered(asked)) & own
+        if silent:
+            self.flags.append(f"argument_search_again:{len(silent)}")
+        yield from ((q, True) for q in queries if q.query in silent)
+        if silent := set(unanswered(asked)) & own:
+            raise StageError(
+                "S1: no paper source answered the search for an argument, twice: "
+                f"{'; '.join(sorted(silent))}. Run S1 again later (rate limit)"
+            )
 
     def _snowball(
         self,

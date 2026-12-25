@@ -57,6 +57,14 @@ def test_no_company_does_most_steps_and_the_first_hand_goes_round() -> None:
         assert max(Counter(got["first"]).values()) <= 2
         assert max(Counter(got["all"]).values()) <= 4 and len(got["all"]) == 14
         first[got["first"][0]] += 1
+        r = prep_roster(PANEL, topic, WRITERS)  # as now: lists of arguments and no country cases
+        gone = Counter(
+            j.model_id for j in (r.cases.writer, r.cases.checkers[0], r.claims.checkers[0])
+        )
+        everyone = [r.claims.writer, r.queries.writer, r.screen.screener, r.stats]
+        assert len({j.model_id for j in everyone}) == 4  # nobody goes first in more than one step
+        now = Counter(got["all"]) - Counter({vendor_of(m): n for m, n in gone.items()})
+        assert sum(now.values()) == 11 and now["anthropic"] >= 2 and max(now.values()) <= 4
     assert set(first) == {vendor_of(w) for w in WRITERS} and min(first.values()) >= 60
 
 

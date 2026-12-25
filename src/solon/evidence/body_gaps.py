@@ -30,11 +30,12 @@ def _papers(n: int) -> str:
     return f"{n} paper{'s' if n != 1 else ''}"
 
 
-def reasons(body: Body) -> str:
-    """Why the tagged papers do not key the claim, largest group first."""
+def reasons(body: Body, near: bool = False) -> str:
+    """Why the tagged papers do not key the claim, largest group first (``near``: the rules of
+    ``argument_studies``)."""
     parts = [
         (len(body.mismatched), "not measuring the outcome"),
-        (len(body.mechanism), "exposure or behaviour studies"),
+        (len(body.mechanism), "of another policy" if near else "exposure or behaviour studies"),
         (len(body.params_out), "with another option's parameter"),
         (len(body.design_out), "without an effect design"),
     ]
@@ -42,7 +43,7 @@ def reasons(body: Body) -> str:
     return ", ".join(named) or "none is cross-checked"
 
 
-def gap_of(claim: OptionClaim, body: Body) -> EvidenceGap | None:
+def gap_of(claim: OptionClaim, body: Body, near: bool = False) -> EvidenceGap | None:
     """The gap a claim shows, or None when its body keys it without one."""
     s = claim.statement
     k = claim.claim_id
@@ -53,15 +54,16 @@ def gap_of(claim: OptionClaim, body: Body) -> EvidenceGap | None:
             )
         lead = f"{_papers(body.tagged)} tagged, none keys"
         return EvidenceGap(
-            claim_id=k, kind="no_study", text=_text(f'{lead} "{{s}}": {reasons(body)}', s)
+            claim_id=k, kind="no_study", text=_text(f'{lead} "{{s}}": {reasons(body, near)}', s)
         )
     if body.certainty is None and body.indirect_only and body.mechanism:
         return EvidenceGap(
             claim_id=k,
             kind="indirect_only",
             text=_text(
-                f'only exposure or behaviour studies measure "{{s}}"; none tests the policy '
-                f"({_papers(body.tagged)} tagged: {reasons(body)})",
+                f"only {'studies of another policy' if near else 'exposure or behaviour studies'} "
+                f'measure "{{s}}"; none tests the policy '
+                f"({_papers(body.tagged)} tagged: {reasons(body, near)})",
                 s,
             ),
         )

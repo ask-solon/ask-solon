@@ -21,6 +21,11 @@ statistics         d        c confirms
 grading            b, c, d without the excluded vendor  a breaks ties
 =================  =======  ==========================  ==============================
 
+With ``argument_writers`` nobody checks the claims: they are the arguments two companies named
+(``arguments``), and ``a`` only says what to measure and how to search for it. Without
+``country_cases`` (new questions since 2026-12-25) nobody has the row of the cases, and the
+other rows stay as they are: 11 roles, at most 4 for one company.
+
 So the company that wrote the claims does not screen sources (only as a stand-in after a refused
 call), and no company has more than 4 of the 14 roles, or 5 of 17 with the
 three stand-ins for a checker. A stand-in never joins the two sides of a
@@ -29,13 +34,12 @@ step: writer and checker stay two companies. Nobody stands in for the claim writ
 
 from __future__ import annotations
 
-import hashlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from solon.core.ids import question_number
 from solon.core.stage import StageContext
-from solon.evidence.claim_cache import stable_topic
 from solon.evidence.grade_roster import GRADE_EXCLUDED_VENDORS
 from solon.evidence.stance_check import ScreenRoster
 from solon.llm import Panel, StructuredError
@@ -79,11 +83,6 @@ class PrepRoster:
     stats: Judge
     graders: tuple[Judge, ...]
     """In order: the first ``n_graders`` grade, the next breaks ties."""
-
-
-def question_number(question_id: str) -> int:
-    """The number that shares out the roles: the sha256 of the question id without its date."""
-    return int(hashlib.sha256(stable_topic(question_id).encode()).hexdigest()[:8], 16)
 
 
 def prep_roster(panel: Panel, question_id: str, claim_writers: Sequence[str]) -> PrepRoster:

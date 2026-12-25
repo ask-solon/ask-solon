@@ -528,7 +528,9 @@ class _Framing:
         self, winner: Draft, frame: FrameReply, core: tuple[OptionId, ...], redraft: int
     ) -> CastAssignment:
         anchors = anchors_for(self.cast_cfg, frame.tension)
-        characters = tuple(str(c) for c in config_get(self.cast_cfg, "characters"))
+        # in the order of the enum: a recorded config has its keys sorted, so a replay would differ
+        known = config_get(self.cast_cfg, "characters")
+        characters = tuple(c.value for c in CharacterId if c.value in known)
         listed = (*anchors[0], *(c for c in characters if c not in anchors[0]))
         option_ids = [o.option_id for o in frame.options]
         people = "\n".join(

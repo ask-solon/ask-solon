@@ -12,9 +12,9 @@ from collections.abc import Mapping, Sequence
 
 from solon.core.contracts.common import Bloc
 from solon.core.contracts.s03_panel import S3Panel
-from solon.core.contracts.topic import Criterion, Grade, OptionId
+from solon.core.contracts.topic import Criterion, OptionId
 from solon.panel.aggregate.stats import AggregationError, model_scores, pooled_criteria
-from solon.panel.aggregate.verdict import VerdictParams, _best_gap
+from solon.panel.aggregate.verdict import Grades, VerdictParams, _best_gap
 
 GAP_DP = 6
 FLAG_EVIDENCE_THIN = "evidence_thin"
@@ -35,7 +35,7 @@ def leave_one_model_out(
     panel: S3Panel,
     options: Sequence[OptionId],
     weights: Mapping[Bloc, float] | None,
-    grades: Mapping[OptionId, Grade],
+    grades: Grades,
     params: VerdictParams,
     leader: OptionId,
 ) -> dict[str, float]:

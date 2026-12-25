@@ -77,6 +77,40 @@ def _fields_extra(schema: dict[str, Any]) -> None:
     schema["additionalProperties"] = False
 
 
+NEEDED = "The outcome on the claim's line, only that."
+CLAIM_NEEDED = "What the claim says happens, in its own words."
+
+
+def fits_schema(needed: str = NEEDED) -> dict[str, Any]:
+    """``argument_studies``: what was measured comes first, then the comparison, then the result."""
+    props = {
+        "claim_id": {"type": "string"},
+        "what": {"type": "string", "description": "What it counted, on whom, where. 25 words."},
+        "needed": {"type": "string", "description": needed},
+        "same_thing": {"type": "string", "enum": ["yes", "no"]},
+        "same_conditions": {"type": "string", "enum": ["yes", "no"]},
+        "finding": {"type": "string", "enum": ["for", "against", "mixed", "none"]},
+    }
+    return _array({"properties": props}, "One entry per claim on the tags line; [] for none.")
+
+
+def _fits_extra(schema: dict[str, Any]) -> None:
+    _fields_extra(schema)
+    schema["properties"]["measures"] = fits_schema()
+
+
+def _claim_words_extra(schema: dict[str, Any]) -> None:
+    _fields_extra(schema)
+    fits = fits_schema(CLAIM_NEEDED)
+    props = fits["items"]["properties"]
+    first = ("claim_id", "needed")
+    fits["items"]["properties"] = {
+        k: props[k] for k in (*first, *(p for p in props if p not in first))
+    }
+    fits["items"]["required"] = list(fits["items"]["properties"])
+    schema["properties"]["measures"] = fits
+
+
 def _closed(schema: dict[str, Any]) -> None:
     schema["additionalProperties"] = False
 
@@ -205,9 +239,37 @@ class GradeReply(Reply):
     grades: tuple[GradeEntry, ...]
 
 
-def grade_reply_model() -> type[GradeReply]:
-    """The ``GradeReply`` sent with every call (D43h): one static schema."""
-    return GradeReply
+class FitEntry(GradeEntry):
+    """A ``GradeEntry`` whose ``measures`` say what was measured before they judge it."""
+
+    model_config = ConfigDict(frozen=True, json_schema_extra=_fits_extra)
+
+
+class FitReply(Reply):
+    model_config = ConfigDict(frozen=True, json_schema_extra=_closed)
+
+    grades: tuple[FitEntry, ...]
+
+
+class ClaimFitEntry(GradeEntry):
+    """A ``FitEntry`` that compares with the claim's own words (``claim_words``)."""
+
+    model_config = ConfigDict(frozen=True, json_schema_extra=_claim_words_extra)
+
+
+class ClaimFitReply(Reply):
+    model_config = ConfigDict(frozen=True, json_schema_extra=_closed)
+
+    grades: tuple[ClaimFitEntry, ...]
+
+
+def grade_reply_model(
+    studies: bool = False, claim_words: bool = False
+) -> type[GradeReply] | type[FitReply] | type[ClaimFitReply]:
+    """The reply sent with every call (D43h): one static schema per set of switches."""
+    if studies and claim_words:
+        return ClaimFitReply
+    return FitReply if studies else GradeReply
 
 
 def duplicate_ids(raw: object, key: str) -> int:

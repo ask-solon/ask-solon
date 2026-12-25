@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 from string import Template
 
-from verify import NO_CHOICE, count, pick_from_readings
+from verify import NO_CHOICE, count, pick_from_readings, with_sides
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 ROOT = Path(__file__).resolve().parent
@@ -49,7 +49,7 @@ def call(model, prompt, settings, key):
 
 
 def in_order(record, prompt, order):
-    """The prompt with its option lines in the order this AI saw."""
+    """The prompt with its choices, and the sides in the evidence, in the order this AI saw."""
     lines = prompt.split("\n")
     places = {
         o["id"]: i
@@ -62,7 +62,7 @@ def in_order(record, prompt, order):
     moved = [lines[places[option]] for option in order]
     for place, line in zip(sorted(places.values()), moved, strict=True):
         lines[place] = line
-    return "\n".join(lines)
+    return with_sides("\n".join(lines), order)
 
 
 def read_pick(record, a, answer, key):

@@ -51,8 +51,14 @@ class OptionReadings:
 
 
 def option_readings(
-    option_id: str, items: Sequence[EvidenceItem], lexical: Mapping[str, Reading]
+    option_id: str,
+    items: Sequence[EvidenceItem],
+    lexical: Mapping[str, Reading],
+    *,
+    near: bool = False,
 ) -> OptionReadings:
+    """With ``near`` a study without a policy (``exposure``, ``behaviour``) keys one level down, as
+    a variant does; only a study of another policy (``none``) is out."""
     excluded: set[str] = set()
     variant: set[str] = set()
     direct: set[str] = set()
@@ -63,9 +69,9 @@ def option_readings(
             reading = lexical.get(e, "direct")
             excluded |= {e} if reading == "exposure" else set()
             variant |= {e} if reading == "variant" else set()
-        elif v4 in EXCLUDED:
+        elif v4 in EXCLUDED and not (near and v4 != "none"):
             excluded.add(e)
-        elif v4 == "variant":
+        elif v4 != "direct":
             variant.add(e)
         else:
             direct.add(e)

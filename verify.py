@@ -131,14 +131,51 @@ def git(root, *args):
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+SIDES, GAPS = "ARGUMENTS OF EACH SIDE", "EVIDENCE GAPS"
+
+
+def with_sides(text, order):
+    """The text with everything after the studies that names a side (the grades, the arguments, the
+    gaps) in the order of the choices, as each AI gets it (records with arguments, since
+    2026-12-24). The studies, the cases and the news are the same for all."""
+
+    def sort(first, last, side):
+        def place(line):
+            named = side(line)
+            return order.index(named) if named in order else len(order)
+
+        lines[first:last] = sorted(lines[first:last], key=place)
+
+    lines = text.split("\n")
+    if SIDES not in lines:
+        return text
+    head = len(lines) - 1 - lines[::-1].index(SIDES)  # the last one: a study stands above it
+    title, mark, grades = lines[head - 2].partition("(GRADE): ")
+    each = sorted(
+        grades.split("; "),
+        key=lambda g: order.index(g.split(" ")[0]) if g.split(" ")[0] in order else len(order),
+    )
+    lines[head - 2] = title + mark + "; ".join(each)
+    end = next(n for n in range(head + 2, len(lines)) if not lines[n].startswith("["))
+    sort(head + 2, end, lambda x: x.partition(" | ")[2].partition(" | ")[0].removeprefix("for "))
+    if lines[end + 1 : end + 2] == [GAPS]:
+        rest = range(end + 2, len(lines))
+        stop = next((n for n in rest if not lines[n].startswith("- ")), len(lines))
+        sort(end + 2, stop, lambda x: x.partition(" for ")[2].partition(": ")[0])
+    return "\n".join(lines)
+
+
 def same_order(text):
-    """The sent text with its list of choices sorted: only that order differs between calls."""
+    """The sent text with its choices sorted, and its sides with them: only that order differs
+    between calls."""
     lines = text.split("\n")
     if "Options:" not in lines:
         return lines
     start = len(lines) - lines[::-1].index("Options:")
     end = next((i for i in range(start, len(lines)) if not lines[i].startswith("- ")), len(lines))
-    return lines[:start] + sorted(lines[start:end]) + lines[end:]
+    choices = sorted(lines[start:end])
+    ids = [c.removeprefix("- ").split(": ")[0] for c in choices]
+    return with_sides("\n".join(lines[:start] + choices + lines[end:]), ids).split("\n")
 
 
 def compare(record, posted):

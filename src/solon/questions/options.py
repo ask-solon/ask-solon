@@ -34,18 +34,13 @@ from solon.core.contracts.s00_framing import (
 )
 from solon.core.contracts.topic import Iso3, OptionId, SubQuestionId
 from solon.core.stage import StageContext, StageError
-from solon.evidence.prep import question_number
 from solon.llm import Panel
 from solon.llm.judging import Reply, ask
-from solon.llm.panel import vendor_of
+from solon.llm.panel import checkers
 from solon.llm.types import BudgetExceeded, LLMError
 
 PROMPT_ID = "s0_options_check"
 MAX_ADDED = 2
-CHECK_EXCLUDED_VENDORS: frozenset[str] = frozenset({"mistralai"})
-"""Vendors that do not check options. On 2026-12-24 the four small models judged four recorded sets
-whose third option was a part of one side: claude-haiku, deepseek-v4-flash and solar-pro4 refused it
-4 of 4 times, mistral-small accepted all four and doubted plain labels."""
 SPOKEN_ANSWERS = "The question as it is spoken has two answers, and they are the options."
 """``option_count_reason`` of a two-option question under rule 2."""
 
@@ -156,18 +151,6 @@ class OptionsReply(Reply):
     doubts: tuple[OptionDoubt, ...] = ()
     sub_questions: tuple[str, ...] = ()
     reason: str = ""
-
-
-def checkers(panel: Panel, question_id: str, writer: str) -> list[str]:
-    """The utility models of the other companies. The question id says which one is asked; the next
-    ones only stand in when it gives no usable reply."""
-    others = [
-        m
-        for m in (panel.utility[b] for b in panel.extractor_cycle)
-        if vendor_of(m) not in {vendor_of(writer), *CHECK_EXCLUDED_VENDORS}
-    ]
-    turn = question_number(question_id) % len(others)
-    return [*others[turn:], *others[:turn]]
 
 
 def _look(
