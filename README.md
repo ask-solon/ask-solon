@@ -59,8 +59,8 @@ some checks by code: they can still be wrong. `docs/methodology.md` has the deta
 - `docs/methodology.md`: the rules, and when they changed.
 - `questions/`: questions posted before they were asked.
 
-The records of 2026-12-23 are **examples from a first round of tests**. Those of 2026-12-25 are the
-first questions of the newer method.
+The records of 2026-12-23 are **examples from a first round of tests**. Those of 2026-12-25 and
+2026-12-29 are the first questions of the newer method, all posted on 2026-12-25.
 
 | Question | Ruling | Asked |
 |---|---|---|
@@ -72,12 +72,14 @@ first questions of the newer method.
 | [Should police use live face recognition in public?](records/2026-12-25-face-recognition/README.md) | Do not use it | 2026-12-25 |
 | [Should the retirement age go up?](records/2026-12-25-retirement-age/README.md) | Keep it | 2026-12-25 |
 | [Should shops be banned from ever selling tobacco to anyone born after 2008?](records/2026-12-25-tobacco-born-after-2008/README.md) | Ban sales | 2026-12-25 |
+| [Should governments give parents extra money for having more children?](records/2026-12-29-baby-money/README.md) | Give extra money | 2026-12-29 |
+| [Should very rich people pay a yearly tax on their wealth?](records/2026-12-29-wealth-tax/README.md) | Pay the tax | 2026-12-29 |
 
 "Ruling" is what the rule in `docs/methodology.md` gives: "no ruling" means the twelve AIs did not
 meet it, for example because the two rounds did not pick the same choice. It is an answer of AIs,
 not of Solon or of us. A question that is posted and has no record
 here is in `questions/`: `python verify.py` names it as announced, not yet finished.
-The evidence of the questions of 2026-12-25 was prepared more than once before they were posted:
+The evidence of the questions posted on 2026-12-25 was prepared more than once before they were posted:
 `docs/methodology.md`, section 5, says how often.
 
 ## How a question is asked
