@@ -61,6 +61,7 @@ some checks by code: they can still be wrong. `docs/methodology.md` has the deta
 
 The records of 2026-12-23 are **examples from a first round of tests**. Those of 2026-12-25 and
 2026-12-29 are the first questions of the newer method, all posted on 2026-12-25.
+Those of 2026-12-30 were announced in `questions/` and asked on that same day.
 
 | Question | Ruling | Asked |
 |---|---|---|
@@ -74,6 +75,12 @@ The records of 2026-12-23 are **examples from a first round of tests**. Those of
 | [Should shops be banned from ever selling tobacco to anyone born after 2008?](records/2026-12-25-tobacco-born-after-2008/README.md) | Ban sales | 2026-12-25 |
 | [Should governments give parents extra money for having more children?](records/2026-12-29-baby-money/README.md) | Give extra money | 2026-12-29 |
 | [Should very rich people pay a yearly tax on their wealth?](records/2026-12-29-wealth-tax/README.md) | Pay the tax | 2026-12-29 |
+| [Should AI companies pay artists when they use their work to train AI?](records/2026-12-30-ai-artists/README.md) | Pay artists | 2026-12-30 |
+| [Should AI friends be banned for children?](records/2026-12-30-ai-friends-ban/README.md) | Do not ban them | 2026-12-30 |
+| [Should young people have to serve their country for a year?](records/2026-12-30-national-service/README.md) | Do not require service | 2026-12-30 |
+| [Should countries build more nuclear power plants?](records/2026-12-30-nuclear-plants/README.md) | Do not build more | 2026-12-30 |
+| [Should everyone be an organ donor unless they say no?](records/2026-12-30-organ-donor/README.md) | Do not presume consent | 2026-12-30 |
+| [Should a four-day working week become law?](records/2026-12-30-short-week/README.md) | Do not make it law | 2026-12-30 |
 
 "Ruling" is what the rule in `docs/methodology.md` gives: "no ruling" means the twelve AIs did not
 meet it, for example because the two rounds did not pick the same choice. It is an answer of AIs,
